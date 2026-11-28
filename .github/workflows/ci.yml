@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  rust:
+    name: Rust reference crate & test vectors
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: implementations/rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test --all-targets
+      - run: cargo test --doc
+
+  posix-wrapper:
+    name: POSIX sh lineage-wrap tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh contrib/test-lineage-wrap.sh
+
+  schemas:
+    name: JSON schemas & vectors validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install jsonschema referencing
+      - name: Validate schemas and test-vectors
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import jsonschema
+          from referencing import Registry, Resource
+
+          root = Path(".")
+          schemas = {}
+          resources = []
+          for p in sorted((root / "schemas").glob("*.schema.json")):
+              data = json.loads(p.read_text())
+              jsonschema.Draft202012Validator.check_schema(data)
+              schemas[p.name] = data
+              resources.append((data["$id"], Resource.from_contents(data)))
+              resources.append((p.name, Resource.from_contents(data)))
+
+          registry = Registry().with_resources(resources)
+          edge_val = jsonschema.Draft202012Validator(schemas["lineage-edge.schema.json"], registry=registry)
+          linked_val = jsonschema.Draft202012Validator(schemas["child-linked.schema.json"], registry=registry)
+          header_val = jsonschema.Draft202012Validator(schemas["child-header.schema.json"], registry=registry)
+
+          vec = json.loads((root / "test-vectors" / "lineage-edge.json").read_text())
+          for item in vec["valid_edges"]:
+              edge_val.validate(item["edge"])
+          for item in vec["invalid_edges"]:
+              assert list(edge_val.iter_errors(item["edge"])), f"expected invalid: {item['name']}"
+          for item in vec["valid_child_linked"]:
+              linked_val.validate(item)
+          for item in vec["valid_child_headers"]:
+              header_val.validate(item)
+          print("All JSON schemas and lineage-edge test vectors validated cleanly.")
+          PY

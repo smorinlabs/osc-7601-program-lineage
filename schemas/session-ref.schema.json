@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/smorinlabs/osc-7601-program-lineage/schemas/session-ref.schema.json",
+  "title": "Program Lineage SessionRef",
+  "description": "Cross-agent session identity and optional locators defined by OSC 7601 (rev 0.1).",
+  "type": "object",
+  "required": ["app", "id"],
+  "properties": {
+    "app": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.+-]{1,32}$",
+      "description": "Stable program identifier (same grammar as OSC 7501 app)."
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.+-]{1,128}$",
+      "description": "Program-native session identifier."
+    },
+    "at": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.+-]{1,128}$",
+      "description": "Opaque checkpoint, sequence number, or message/turn ID."
+    },
+    "host": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,253}$",
+      "description": "Human-readable hostname where the session runs."
+    },
+    "machine": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.+-]{1,128}$",
+      "description": "Stable collision-free machine identifier (no colons)."
+    },
+    "cwd": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$",
+      "description": "Working directory or worktree path (no C0/DEL/C1 control characters)."
+    },
+    "log": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$",
+      "description": "Durable session log path or URI (no C0/DEL/C1 control characters)."
+    }
+  },
+  "additionalProperties": true
+}

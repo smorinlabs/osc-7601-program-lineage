@@ -1,0 +1,234 @@
+{
+  "spec": "OSC 7601",
+  "rev": "0.1",
+  "valid": [
+    {
+      "name": "feature_query_st",
+      "wire": "\u001b]7601;?\u001b\\",
+      "kind": "query"
+    },
+    {
+      "name": "feature_query_bel",
+      "wire": "\u001b]7601;?\u0007",
+      "kind": "query"
+    },
+    {
+      "name": "set_minimal_root",
+      "wire": "\u001b]7601;op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002\u001b\\",
+      "kind": "set",
+      "canonical_wire": "\u001b]7601;op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002\u001b\\",
+      "expected": {
+        "session": {
+          "app": "borg1",
+          "id": "019a0000-0000-7000-8000-000000000002"
+        },
+        "parent": null
+      }
+    },
+    {
+      "name": "set_minimal_bel_terminator",
+      "wire": "\u001b]7601;op=set:app=claude:id=parent-001\u0007",
+      "kind": "set",
+      "canonical_wire": "\u001b]7601;op=set:app=claude:id=parent-001\u001b\\",
+      "expected": {
+        "session": {
+          "app": "claude",
+          "id": "parent-001"
+        },
+        "parent": null
+      }
+    },
+    {
+      "name": "set_cross_agent_spinoff_full_locators",
+      "wire": "\u001b]7601;op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbox-1:machine=8f2c1b0a9d4e7f6a:cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:log=L2hvbWUvYWxpY2UvLmJvcmcxL3Nlc3Npb25zLzAxOWEwMDAwLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMi5qc29ubA==:parent_app=claude:parent_id=parent-001:rel=spinoff:parent_at=msg_42:parent_host=devbox-1:parent_machine=8f2c1b0a9d4e7f6a:parent_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp:parent_log=L2hvbWUvYWxpY2UvLmNsYXVkZS9wcm9qZWN0cy9hcGkvcGFyZW50LTAwMS5qc29ubA==\u001b\\",
+      "kind": "set",
+      "canonical_wire": "\u001b]7601;op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbox-1:machine=8f2c1b0a9d4e7f6a:cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:log=L2hvbWUvYWxpY2UvLmJvcmcxL3Nlc3Npb25zLzAxOWEwMDAwLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMi5qc29ubA==:parent_app=claude:parent_id=parent-001:rel=spinoff:parent_at=msg_42:parent_host=devbox-1:parent_machine=8f2c1b0a9d4e7f6a:parent_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp:parent_log=L2hvbWUvYWxpY2UvLmNsYXVkZS9wcm9qZWN0cy9hcGkvcGFyZW50LTAwMS5qc29ubA==\u001b\\",
+      "expected": {
+        "session": {
+          "app": "borg1",
+          "id": "019a0000-0000-7000-8000-000000000002",
+          "host": "devbox-1",
+          "machine": "8f2c1b0a9d4e7f6a",
+          "cwd": "/home/alice/projects/api-wt-auth",
+          "log": "/home/alice/.borg1/sessions/019a0000-0000-7000-8000-000000000002.jsonl"
+        },
+        "parent": {
+          "rel": "spinoff",
+          "app": "claude",
+          "id": "parent-001",
+          "at": "msg_42",
+          "host": "devbox-1",
+          "machine": "8f2c1b0a9d4e7f6a",
+          "cwd": "/home/alice/projects/api",
+          "log": "/home/alice/.claude/projects/api/parent-001.jsonl"
+        }
+      }
+    },
+    {
+      "name": "set_unicode_space_and_windows_paths",
+      "wire": "\u001b]7601;op=set:app=pi:id=sess-99:cwd=L2hvbWUvYWxpY2UvTXkgUHJvamVjdHMvY2Fmw6kgYXBw:parent_app=codex:parent_id=thr-1:rel=handoff:parent_cwd=QzpcVXNlcnNcYWxpY2Vcd29ya1xyZXBv\u001b\\",
+      "kind": "set",
+      "canonical_wire": "\u001b]7601;op=set:app=pi:id=sess-99:cwd=L2hvbWUvYWxpY2UvTXkgUHJvamVjdHMvY2Fmw6kgYXBw:parent_app=codex:parent_id=thr-1:rel=handoff:parent_cwd=QzpcVXNlcnNcYWxpY2Vcd29ya1xyZXBv\u001b\\",
+      "expected": {
+        "session": {
+          "app": "pi",
+          "id": "sess-99",
+          "cwd": "/home/alice/My Projects/café app"
+        },
+        "parent": {
+          "rel": "handoff",
+          "app": "codex",
+          "id": "thr-1",
+          "cwd": "C:\\Users\\alice\\work\\repo"
+        }
+      }
+    },
+    {
+      "name": "set_extensible_rel_and_unknown_and_reserved_keys_ignored",
+      "wire": "\u001b]7601;op=set:app=borg1:id=s2:parent_app=borg1:parent_id=s1:rel=custom_branch:future_key=hello:pid=999:time=1795820000:mac=deadbeef\u001b\\",
+      "kind": "set",
+      "expected": {
+        "session": {
+          "app": "borg1",
+          "id": "s2"
+        },
+        "parent": {
+          "rel": "custom_branch",
+          "app": "borg1",
+          "id": "s1"
+        }
+      }
+    },
+    {
+      "name": "spawn_with_child_id_and_cwd",
+      "wire": "\u001b]7601;op=spawn:app=borg1:id=019a0000-0000-7000-8000-000000000002:child_app=codex:child_id=019a0000-0000-7000-8000-000000000003:rel=spawn:at=43:child_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=\u001b\\",
+      "kind": "spawn",
+      "canonical_wire": "\u001b]7601;op=spawn:app=borg1:id=019a0000-0000-7000-8000-000000000002:child_app=codex:child_id=019a0000-0000-7000-8000-000000000003:rel=spawn:at=43:child_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=\u001b\\",
+      "expected": {
+        "parent_app": "borg1",
+        "parent_id": "019a0000-0000-7000-8000-000000000002",
+        "child_app": "codex",
+        "child_id": "019a0000-0000-7000-8000-000000000003",
+        "rel": "spawn",
+        "at": "43",
+        "child_cwd": "/home/alice/projects/api-wt-auth"
+      }
+    },
+    {
+      "name": "spawn_without_child_id",
+      "wire": "\u001b]7601;op=spawn:app=borg1:id=s1:child_app=claude:rel=spinoff:child_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp\u001b\\",
+      "kind": "spawn",
+      "canonical_wire": "\u001b]7601;op=spawn:app=borg1:id=s1:child_app=claude:rel=spinoff:child_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp\u001b\\",
+      "expected": {
+        "parent_app": "borg1",
+        "parent_id": "s1",
+        "child_app": "claude",
+        "child_id": null,
+        "rel": "spinoff",
+        "child_cwd": "/home/alice/projects/api"
+      }
+    },
+    {
+      "name": "clear_minimal",
+      "wire": "\u001b]7601;op=clear\u001b\\",
+      "kind": "clear",
+      "canonical_wire": "\u001b]7601;op=clear\u001b\\",
+      "expected": {
+        "app": null,
+        "id": null
+      }
+    },
+    {
+      "name": "clear_with_app_and_id",
+      "wire": "\u001b]7601;op=clear:app=borg1:id=s1\u001b\\",
+      "kind": "clear",
+      "canonical_wire": "\u001b]7601;op=clear:app=borg1:id=s1\u001b\\",
+      "expected": {
+        "app": "borg1",
+        "id": "s1"
+      }
+    }
+  ],
+  "invalid": [
+    {
+      "name": "missing_op",
+      "wire": "\u001b]7601;app=borg1:id=s1\u001b\\",
+      "reason": "missing required op key"
+    },
+    {
+      "name": "unknown_op",
+      "wire": "\u001b]7601;op=delete:app=borg1:id=s1\u001b\\",
+      "reason": "unrecognized op value"
+    },
+    {
+      "name": "set_missing_id",
+      "wire": "\u001b]7601;op=set:app=borg1\u001b\\",
+      "reason": "op=set requires id"
+    },
+    {
+      "name": "partial_parent_missing_rel",
+      "wire": "\u001b]7601;op=set:app=borg1:id=s2:parent_app=claude:parent_id=s1\u001b\\",
+      "reason": "parent block requires parent_app, parent_id, and rel together"
+    },
+    {
+      "name": "rel_without_parent",
+      "wire": "\u001b]7601;op=set:app=borg1:id=s2:rel=fork\u001b\\",
+      "reason": "rel without parent_app and parent_id violates completeness rule"
+    },
+    {
+      "name": "parent_cwd_without_parent_identity",
+      "wire": "\u001b]7601;op=set:app=borg1:id=s2:parent_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp\u001b\\",
+      "reason": "parent_cwd requires parent_app, parent_id, and rel"
+    },
+    {
+      "name": "duplicate_key",
+      "wire": "\u001b]7601;op=set:app=borg1:app=claude:id=s1\u001b\\",
+      "reason": "duplicate keys must be rejected"
+    },
+    {
+      "name": "uppercase_key",
+      "wire": "\u001b]7601;op=set:App=borg1:id=s1\u001b\\",
+      "reason": "keys must match [a-z_]{1,32}"
+    },
+    {
+      "name": "invalid_rel_uppercase",
+      "wire": "\u001b]7601;op=set:app=borg1:id=s2:parent_app=claude:parent_id=s1:rel=Fork\u001b\\",
+      "reason": "rel must be lowercase [a-z][a-z0-9_-]{0,31}"
+    },
+    {
+      "name": "invalid_app_space",
+      "wire": "\u001b]7601;op=set:app=my app:id=s1\u001b\\",
+      "reason": "app forbids whitespace"
+    },
+    {
+      "name": "malformed_base64_cwd",
+      "wire": "\u001b]7601;op=set:app=borg1:id=s1:cwd=!!!not-base64!!!\u001b\\",
+      "reason": "invalid standard base64 in cwd"
+    },
+    {
+      "name": "empty_value_pair",
+      "wire": "\u001b]7601;op=set:app=borg1:id=s1:cwd=\u001b\\",
+      "reason": "empty key value"
+    },
+    {
+      "name": "control_char_newline_in_decoded_cwd",
+      "wire": "\u001b]7601;op=set:app=borg1:id=s1:cwd=L3RtcC9hCmI=\u001b\\",
+      "reason": "decoded cwd contains C0 newline (0x0A)"
+    },
+    {
+      "name": "control_char_esc_in_decoded_log",
+      "wire": "\u001b]7601;op=set:app=borg1:id=s1:log=L3RtcC9hG2I=\u001b\\",
+      "reason": "decoded log contains C0 ESC (0x1B)"
+    },
+    {
+      "name": "spawn_missing_child_app",
+      "wire": "\u001b]7601;op=spawn:app=borg1:id=s1:child_id=s2:rel=spawn\u001b\\",
+      "reason": "op=spawn requires child_app"
+    },
+    {
+      "name": "wrong_osc_number",
+      "wire": "\u001b]7501;op=clear\u001b\\",
+      "reason": "not an OSC 7601 prefix"
+    }
+  ]
+}

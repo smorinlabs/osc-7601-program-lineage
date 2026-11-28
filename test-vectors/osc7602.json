@@ -1,0 +1,101 @@
+{
+  "spec": "OSC 7602",
+  "rev": "0.1",
+  "token": "test-token-0123456789abcdef",
+  "valid": [
+    {
+      "name": "set_minimal",
+      "pid": 42100,
+      "time": 1795820000,
+      "body_before_mac": "pid=42100:time=1795820000:op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002",
+      "mac": "e5466e546fbcd52e7602b16aa80cbbd64a63860051a90c2a0312cb14d7ca865b",
+      "wire": "\u001b]7602;pid=42100:time=1795820000:op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:mac=e5466e546fbcd52e7602b16aa80cbbd64a63860051a90c2a0312cb14d7ca865b\u001b\\"
+    },
+    {
+      "name": "set_with_parent",
+      "pid": 42100,
+      "time": 1795820001,
+      "body_before_mac": "pid=42100:time=1795820001:op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbox-1:cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:log=L2hvbWUvYWxpY2UvLmJvcmcxL3Nlc3Npb25zLzAxOWEwMDAwLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMi5qc29ubA==:parent_app=claude:parent_id=parent-001:rel=spinoff:parent_at=msg_42:parent_host=devbox-1:parent_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp:parent_log=L2hvbWUvYWxpY2UvLmNsYXVkZS9wcm9qZWN0cy9hcGkvcGFyZW50LTAwMS5qc29ubA==",
+      "mac": "f0e2c7c0e4a810eba30fbf0e00419bc6aa8fa7c0495de92553802cc3c71664b8",
+      "wire": "\u001b]7602;pid=42100:time=1795820001:op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbox-1:cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:log=L2hvbWUvYWxpY2UvLmJvcmcxL3Nlc3Npb25zLzAxOWEwMDAwLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMi5qc29ubA==:parent_app=claude:parent_id=parent-001:rel=spinoff:parent_at=msg_42:parent_host=devbox-1:parent_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp:parent_log=L2hvbWUvYWxpY2UvLmNsYXVkZS9wcm9qZWN0cy9hcGkvcGFyZW50LTAwMS5qc29ubA==:mac=f0e2c7c0e4a810eba30fbf0e00419bc6aa8fa7c0495de92553802cc3c71664b8\u001b\\"
+    },
+    {
+      "name": "spawn_child",
+      "pid": 42100,
+      "time": 1795820002,
+      "body_before_mac": "pid=42100:time=1795820002:op=spawn:app=borg1:id=019a0000-0000-7000-8000-000000000002:child_app=codex:child_id=019a0000-0000-7000-8000-000000000003:rel=spawn:at=43:child_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=",
+      "mac": "bb6beb381315d89c11a0f494673d22ee99b9ad5317364d34f82aee02b65de6ca",
+      "wire": "\u001b]7602;pid=42100:time=1795820002:op=spawn:app=borg1:id=019a0000-0000-7000-8000-000000000002:child_app=codex:child_id=019a0000-0000-7000-8000-000000000003:rel=spawn:at=43:child_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:mac=bb6beb381315d89c11a0f494673d22ee99b9ad5317364d34f82aee02b65de6ca\u001b\\"
+    },
+    {
+      "name": "clear",
+      "pid": 42100,
+      "time": 1795820010,
+      "body_before_mac": "pid=42100:time=1795820010:op=clear",
+      "mac": "c20a51d8e3677b755e1b1c0e1319ff668ea00ed165442f80b05f34db75fc25d0",
+      "wire": "\u001b]7602;pid=42100:time=1795820010:op=clear:mac=c20a51d8e3677b755e1b1c0e1319ff668ea00ed165442f80b05f34db75fc25d0\u001b\\"
+    }
+  ],
+  "invalid": [
+    {
+      "name": "wrong_mac_ignored",
+      "now": 1795820000,
+      "wire": "\u001b]7602;pid=42100:time=1795820000:op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:mac=0000000000000000000000000000000000000000000000000000000000000000\u001b\\",
+      "disposition": "ignored"
+    },
+    {
+      "name": "stale_timestamp_ignored",
+      "now": 1795820100,
+      "wire": "\u001b]7602;pid=42100:time=1795820000:op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:mac=e5466e546fbcd52e7602b16aa80cbbd64a63860051a90c2a0312cb14d7ca865b\u001b\\",
+      "disposition": "ignored"
+    },
+    {
+      "name": "mac_not_final_key_ignored",
+      "now": 1795820000,
+      "wire": "\u001b]7602;pid=42100:time=1795820000:mac=e5466e546fbcd52e7602b16aa80cbbd64a63860051a90c2a0312cb14d7ca865b:op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002\u001b\\",
+      "disposition": "ignored"
+    }
+  ],
+  "pane_lock_scenario": {
+    "description": "Verifies unlocked 7601 -> locked 7602 -> spoofed 7601 ignored -> 7602 clear unlocks -> SSH 7601 accepted",
+    "steps": [
+      {
+        "event": "osc7601",
+        "wire": "\u001b]7601;op=set:app=ssh_remote:id=remote-1\u001b\\",
+        "expect_accepted": true,
+        "expect_verified": false,
+        "expect_active_id": "remote-1"
+      },
+      {
+        "event": "osc7602",
+        "now": 1795820000,
+        "wire": "\u001b]7602;pid=42100:time=1795820000:op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:mac=e5466e546fbcd52e7602b16aa80cbbd64a63860051a90c2a0312cb14d7ca865b\u001b\\",
+        "expect_accepted": true,
+        "expect_verified": true,
+        "expect_active_id": "019a0000-0000-7000-8000-000000000002"
+      },
+      {
+        "event": "osc7601",
+        "wire": "\u001b]7601;op=set:app=evil:id=spoofed-by-cat\u001b\\",
+        "expect_accepted": false,
+        "expect_verified": true,
+        "expect_active_id": "019a0000-0000-7000-8000-000000000002"
+      },
+      {
+        "event": "osc7602",
+        "now": 1795820010,
+        "wire": "\u001b]7602;pid=42100:time=1795820010:op=clear:mac=c20a51d8e3677b755e1b1c0e1319ff668ea00ed165442f80b05f34db75fc25d0\u001b\\",
+        "expect_accepted": true,
+        "expect_verified": false,
+        "expect_active_id": null
+      },
+      {
+        "event": "osc7601",
+        "wire": "\u001b]7601;op=set:app=ssh_remote:id=remote-2\u001b\\",
+        "expect_accepted": true,
+        "expect_verified": false,
+        "expect_active_id": "remote-2"
+      }
+    ]
+  }
+}

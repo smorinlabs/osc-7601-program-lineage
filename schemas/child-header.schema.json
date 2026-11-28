@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/smorinlabs/osc-7601-program-lineage/schemas/child-header.schema.json",
+  "title": "Program Lineage Child Log Header Extension",
+  "description": "Recommended additive lineage fields for a child session log header or metadata record.",
+  "type": "object",
+  "properties": {
+    "host": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._-]{1,253}$"
+    },
+    "machine": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.+-]{1,128}$"
+    },
+    "parent": {
+      "allOf": [
+        { "$ref": "session-ref.schema.json" },
+        {
+          "type": "object",
+          "required": ["rel"],
+          "properties": {
+            "rel": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+            }
+          }
+        }
+      ]
+    }
+  },
+  "additionalProperties": true
+}

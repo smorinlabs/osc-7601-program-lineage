@@ -1,0 +1,155 @@
+{
+  "spec": "OSC 7601 Env & CLI Handoff",
+  "rev": "0.1",
+  "resolution_cases": [
+    {
+      "name": "empty_env_root_session",
+      "self_app": "borg1",
+      "env": {},
+      "cli": {},
+      "expected": null
+    },
+    {
+      "name": "ambient_self_inherited_as_spawn",
+      "self_app": "borg1",
+      "env": {
+        "LINEAGE_APP": "claude",
+        "LINEAGE_ID": "parent-001",
+        "LINEAGE_HOST": "devbox-1",
+        "LINEAGE_CWD": "/home/alice/projects/api",
+        "LINEAGE_LOG": "/home/alice/.claude/projects/api/parent-001.jsonl",
+        "LINEAGE_AT": "msg_42"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "claude",
+        "id": "parent-001",
+        "at": "msg_42",
+        "host": "devbox-1",
+        "cwd": "/home/alice/projects/api",
+        "log": "/home/alice/.claude/projects/api/parent-001.jsonl"
+      }
+    },
+    {
+      "name": "explicit_parent_env_overrides_ambient",
+      "self_app": "borg1",
+      "env": {
+        "LINEAGE_APP": "bash",
+        "LINEAGE_ID": "ambient-shell",
+        "LINEAGE_PARENT_APP": "claude",
+        "LINEAGE_PARENT_ID": "parent-001",
+        "LINEAGE_PARENT_REL": "spinoff",
+        "LINEAGE_PARENT_CWD": "/home/alice/projects/api"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spinoff",
+        "app": "claude",
+        "id": "parent-001",
+        "cwd": "/home/alice/projects/api"
+      }
+    },
+    {
+      "name": "cli_overrides_everything_including_env_opt_out",
+      "self_app": "borg1",
+      "env": {
+        "LINEAGE_PARENT": "none",
+        "LINEAGE_APP": "claude",
+        "LINEAGE_ID": "parent-001"
+      },
+      "cli": {
+        "parent": "codex:thr-99",
+        "parent_rel": "handoff",
+        "parent_at": "turn_7"
+      },
+      "expected": {
+        "rel": "handoff",
+        "app": "codex",
+        "id": "thr-99",
+        "at": "turn_7"
+      }
+    },
+    {
+      "name": "cli_bare_parent_id_defaults_to_self_app",
+      "self_app": "borg1",
+      "env": {},
+      "cli": {
+        "parent": "019a-parent",
+        "parent_rel": "fork"
+      },
+      "expected": {
+        "rel": "fork",
+        "app": "borg1",
+        "id": "019a-parent"
+      }
+    },
+    {
+      "name": "cli_no_parent_suppresses_all",
+      "self_app": "borg1",
+      "env": {
+        "LINEAGE_APP": "claude",
+        "LINEAGE_ID": "parent-001",
+        "LINEAGE_PARENT_APP": "codex",
+        "LINEAGE_PARENT_ID": "thr-1"
+      },
+      "cli": {
+        "no_parent": true
+      },
+      "expected": null
+    },
+    {
+      "name": "env_lineage_parent_none_suppresses_ambient",
+      "self_app": "borg1",
+      "env": {
+        "LINEAGE_PARENT": "none",
+        "LINEAGE_APP": "claude",
+        "LINEAGE_ID": "parent-001"
+      },
+      "cli": {},
+      "expected": null
+    },
+    {
+      "name": "incomplete_explicit_parent_falls_back_to_ambient",
+      "self_app": "borg1",
+      "env": {
+        "LINEAGE_PARENT_APP": "codex",
+        "LINEAGE_APP": "claude",
+        "LINEAGE_ID": "parent-001"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "claude",
+        "id": "parent-001"
+      }
+    }
+  ],
+  "scrub_case": {
+    "description": "Child scrubbing all LINEAGE_* vars before exporting ephemeral self (no stale log/parent/notify leak)",
+    "inherited_env": {
+      "PATH": "/usr/bin:/bin",
+      "LINEAGE_APP": "claude",
+      "LINEAGE_ID": "parent-001",
+      "LINEAGE_LOG": "/home/alice/.claude/parent-001.jsonl",
+      "LINEAGE_PARENT_APP": "grandparent",
+      "LINEAGE_PARENT_ID": "gp-000",
+      "LINEAGE_PARENT": "none",
+      "LINEAGE_NOTIFY_DIR": "/tmp/old-notify"
+    },
+    "child_self": {
+      "app": "borg1",
+      "id": "child-002",
+      "host": "devbox-1",
+      "cwd": "/home/alice/projects/api-wt"
+    },
+    "child_notify_dir": null,
+    "expected_env": {
+      "PATH": "/usr/bin:/bin",
+      "LINEAGE_APP": "borg1",
+      "LINEAGE_ID": "child-002",
+      "LINEAGE_HOST": "devbox-1",
+      "LINEAGE_CWD": "/home/alice/projects/api-wt"
+    }
+  }
+}

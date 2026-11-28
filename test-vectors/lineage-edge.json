@@ -1,0 +1,129 @@
+{
+  "spec": "OSC 7601 Lineage Edge JSON",
+  "rev": "0.1",
+  "valid_edges": [
+    {
+      "name": "minimal_edge",
+      "edge": {
+        "v": 1,
+        "ts_ms": 1795820000000,
+        "rel": "spawn",
+        "parent": {
+          "app": "claude",
+          "id": "parent-001"
+        },
+        "child": {
+          "app": "borg1",
+          "id": "019a0000-0000-7000-8000-000000000002"
+        }
+      }
+    },
+    {
+      "name": "full_cross_agent_spinoff",
+      "edge": {
+        "v": 1,
+        "ts_ms": 1795820001000,
+        "rel": "spinoff",
+        "parent": {
+          "app": "claude",
+          "id": "parent-001",
+          "at": "msg_42",
+          "host": "devbox-1",
+          "machine": "8f2c1b0a9d4e7f6a",
+          "cwd": "/home/alice/projects/api",
+          "log": "/home/alice/.claude/projects/api/parent-001.jsonl"
+        },
+        "child": {
+          "app": "borg1",
+          "id": "019a0000-0000-7000-8000-000000000002",
+          "host": "devbox-1",
+          "machine": "8f2c1b0a9d4e7f6a",
+          "cwd": "/home/alice/projects/api-wt-auth",
+          "log": "/home/alice/.borg1/sessions/019a0000-0000-7000-8000-000000000002.jsonl"
+        }
+      }
+    }
+  ],
+  "invalid_edges": [
+    {
+      "name": "wrong_version",
+      "edge": {
+        "v": 2,
+        "ts_ms": 1795820000000,
+        "rel": "spawn",
+        "parent": { "app": "claude", "id": "p1" },
+        "child": { "app": "borg1", "id": "c1" }
+      }
+    },
+    {
+      "name": "zero_timestamp",
+      "edge": {
+        "v": 1,
+        "ts_ms": 0,
+        "rel": "spawn",
+        "parent": { "app": "claude", "id": "p1" },
+        "child": { "app": "borg1", "id": "c1" }
+      }
+    },
+    {
+      "name": "invalid_rel_uppercase",
+      "edge": {
+        "v": 1,
+        "ts_ms": 1795820000000,
+        "rel": "Spawn",
+        "parent": { "app": "claude", "id": "p1" },
+        "child": { "app": "borg1", "id": "c1" }
+      }
+    },
+    {
+      "name": "control_char_in_cwd",
+      "edge": {
+        "v": 1,
+        "ts_ms": 1795820000000,
+        "rel": "spawn",
+        "parent": { "app": "claude", "id": "p1", "cwd": "/tmp/bad\npath" },
+        "child": { "app": "borg1", "id": "c1" }
+      }
+    },
+    {
+      "name": "missing_child_id",
+      "edge": {
+        "v": 1,
+        "ts_ms": 1795820000000,
+        "rel": "spawn",
+        "parent": { "app": "claude", "id": "p1" },
+        "child": { "app": "borg1" }
+      }
+    }
+  ],
+  "valid_child_linked": [
+    {
+      "type": "child_linked",
+      "ts_ms": 1795820001000,
+      "rel": "spinoff",
+      "parent_at": "42",
+      "tool_call_id": "call_019a",
+      "child": {
+        "app": "codex",
+        "id": "019a0000-0000-7000-8000-000000000003",
+        "host": "devbox-1",
+        "cwd": "/home/alice/projects/api-wt-auth"
+      }
+    }
+  ],
+  "valid_child_headers": [
+    {
+      "host": "devbox-1",
+      "machine": "8f2c1b0a9d4e7f6a",
+      "parent": {
+        "rel": "spinoff",
+        "app": "claude",
+        "id": "parent-001",
+        "at": "msg_42",
+        "host": "devbox-1",
+        "cwd": "/home/alice/projects/api",
+        "log": "/home/alice/.claude/projects/api/parent-001.jsonl"
+      }
+    }
+  ]
+}

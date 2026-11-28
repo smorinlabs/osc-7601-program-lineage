@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/smorinlabs/osc-7601-program-lineage/schemas/lineage-edge.schema.json",
+  "title": "Program Lineage Edge",
+  "description": "Canonical parent-to-child lineage edge written to LINEAGE_NOTIFY_DIR and $XDG_STATE_HOME/program-lineage/edges.jsonl.",
+  "type": "object",
+  "required": ["v", "ts_ms", "rel", "parent", "child"],
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "Edge schema version."
+    },
+    "ts_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Unix epoch timestamp in milliseconds when the edge was recorded."
+    },
+    "rel": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,31}$",
+      "description": "Relationship from parent to child (standard: fork, rewind, spawn, spinoff, handoff)."
+    },
+    "parent": {
+      "$ref": "session-ref.schema.json"
+    },
+    "child": {
+      "$ref": "session-ref.schema.json"
+    }
+  },
+  "additionalProperties": true
+}

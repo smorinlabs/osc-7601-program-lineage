@@ -1,0 +1,13 @@
+# Rust build artifacts (library crate)
+/implementations/rust/target/
+**/target/
+/implementations/rust/Cargo.lock
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/

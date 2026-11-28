@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/smorinlabs/osc-7601-program-lineage/schemas/child-linked.schema.json",
+  "title": "Program Lineage Parent Log child_linked Record",
+  "description": "Recommended append-only record written into a parent session log when a child session is created or linked.",
+  "type": "object",
+  "required": ["type", "rel", "child"],
+  "properties": {
+    "type": {
+      "const": "child_linked"
+    },
+    "ts_ms": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Optional Unix epoch timestamp in milliseconds (may live on an outer log envelope)."
+    },
+    "rel": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+    },
+    "parent_at": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.+-]{1,128}$",
+      "description": "Optional checkpoint/sequence in the parent where the child branched or spawned."
+    },
+    "tool_call_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$",
+      "description": "Optional tool call identifier during which the child was spawned."
+    },
+    "child": {
+      "$ref": "session-ref.schema.json"
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,377 @@
+#!/bin/sh
+# lineage-wrap -- Zero-dependency POSIX sh helper for the Program Lineage Protocol
+# (OSC 7601 / OSC 7602, LINEAGE_* env handoff, LINEAGE_NOTIFY_DIR, and XDG edges.jsonl).
+#
+# Inspired by OSC 7577's `resume-wrap`: never passes OSC7602_TOKEN on any
+# command line; pipes the token over stdin to sha256sum / shasum / openssl.
+#
+# Usage:
+#   lineage-wrap emit-set   --app APP --id ID [options]
+#   lineage-wrap emit-spawn --app APP --id ID --child-app CAPP --rel REL [options]
+#   lineage-wrap emit-clear [--app APP] [--id ID] [options]
+#   lineage-wrap record-edge --app APP --id ID --parent-app PAPP --parent-id PID --rel REL [options]
+#   lineage-wrap exec --app APP --id ID [options] -- COMMAND [ARGS...]
+#
+# Common options:
+#   --host HOST           --machine ID        --cwd PATH          --log PATH
+#   --parent-app APP      --parent-id ID      --parent-rel REL    --parent-at TOKEN
+#   --parent-host HOST    --parent-machine ID --parent-cwd PATH   --parent-log PATH
+#   --child-app APP       --child-id ID       --child-host HOST   --child-machine ID
+#   --child-cwd PATH      --child-log PATH    --rel REL           --at TOKEN
+#   --notify-dir DIR      --ledger PATH       --no-parent
+#   --pid PID             --time UNIX_SEC     --ts-ms UNIX_MS     --out PATH
+
+set -eu
+
+b64_encode() {
+    # Standard RFC 4648 Base64 on a single line.
+    printf '%s' "$1" | base64 | tr -d '\r\n'
+}
+
+sha256_hex_stdin() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum | awk '{print $1}'
+    elif command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 | awk '{print $1}'
+    elif command -v openssl >/dev/null 2>&1; then
+        openssl dgst -sha256 | awk '{print $NF}'
+    else
+        printf 'lineage-wrap: no sha256 tool found (need sha256sum, shasum, or openssl)\n' >&2
+        exit 1
+    fi
+}
+
+json_escape() {
+    # Escape backslash, double quote, and common control chars for single-line JSON strings.
+    printf '%s' "$1" | sed \
+        -e 's/\\/\\\\/g' \
+        -e 's/"/\\"/g'
+}
+
+has_ctrl() {
+    # Returns 0 if string contains ASCII C0 (0x01-0x1F) or DEL (0x7F).
+    _cleaned=$(printf '%s' "$1" | tr -d '\001-\037\177')
+    [ "$_cleaned" != "$1" ]
+}
+
+validate_token_chars() {
+    _val=$1
+    _max=$2
+    [ -n "$_val" ] || return 1
+    [ "${#_val}" -le "$_max" ] || return 1
+    case "$_val" in
+        *[!A-Za-z0-9_.+-]*) return 1 ;;
+    esac
+    return 0
+}
+
+validate_host_chars() {
+    _val=$1
+    [ -n "$_val" ] || return 1
+    [ "${#_val}" -le 253 ] || return 1
+    case "$_val" in
+        *[!A-Za-z0-9._-]*) return 1 ;;
+    esac
+    return 0
+}
+
+validate_rel_chars() {
+    _val=$1
+    [ -n "$_val" ] || return 1
+    [ "${#_val}" -le 32 ] || return 1
+    case "$_val" in
+        [a-z]*) ;;
+        *) return 1 ;;
+    esac
+    case "$_val" in
+        *[!a-z0-9_-]*) return 1 ;;
+    esac
+    return 0
+}
+
+validate_auth_token() {
+    _tok=$1
+    [ "${#_tok}" -ge 22 ] && [ "${#_tok}" -le 64 ] || return 1
+    case "$_tok" in
+        *[!A-Za-z0-9_-]*) return 1 ;;
+    esac
+    return 0
+}
+
+emit_osc_body() {
+    _body=$1
+    _pid=$2
+    _time=$3
+    _out=$4
+    _tok=${OSC7602_TOKEN:-}
+
+    if [ -n "$_tok" ] && validate_auth_token "$_tok"; then
+        _pre="pid=${_pid}:time=${_time}:${_body}"
+        # Pipe token via stdin so it never appears in process argv.
+        _mac=$(printf '%s:%s' "$_pre" "$_tok" | sha256_hex_stdin)
+        _seq=$(printf '\033]7602;%s:mac=%s\033\\' "$_pre" "$_mac")
+    else
+        _seq=$(printf '\033]7601;%s\033\\' "$_body")
+    fi
+
+    if [ "${#_seq}" -gt 4096 ]; then
+        printf 'lineage-wrap: OSC sequence exceeds 4096 bytes\n' >&2
+        return 1
+    fi
+
+    if [ -n "$_out" ]; then
+        printf '%s' "$_seq" >> "$_out"
+    else
+        printf '%s' "$_seq"
+    fi
+}
+
+build_session_json() {
+    _app=$1; _id=$2; _at=$3; _host=$4; _machine=$5; _cwd=$6; _log=$7
+    _j="{\"app\":\"$(json_escape "$_app")\",\"id\":\"$(json_escape "$_id")\""
+    [ -n "$_at" ]      && _j="${_j},\"at\":\"$(json_escape "$_at")\""
+    [ -n "$_host" ]    && _j="${_j},\"host\":\"$(json_escape "$_host")\""
+    [ -n "$_machine" ] && _j="${_j},\"machine\":\"$(json_escape "$_machine")\""
+    [ -n "$_cwd" ]     && _j="${_j},\"cwd\":\"$(json_escape "$_cwd")\""
+    [ -n "$_log" ]     && _j="${_j},\"log\":\"$(json_escape "$_log")\""
+    printf '%s}' "$_j"
+}
+
+write_edge_record() {
+    _json=$1
+    _notify_dir=$2
+    _ledger_path=$3
+    _pid=$4
+    _ts_ms=$5
+
+    if [ -n "$_notify_dir" ] && [ -d "$_notify_dir" ]; then
+        _stem="${_ts_ms}-${_pid}-$$"
+        _tmp="${_notify_dir}/.tmp-${_stem}"
+        _dst="${_notify_dir}/${_stem}.json"
+        (umask 077 && printf '%s\n' "$_json" > "$_tmp")
+        mv "$_tmp" "$_dst"
+    fi
+
+    if [ -n "$_ledger_path" ]; then
+        _ldir=$(dirname "$_ledger_path")
+        (umask 077 && mkdir -p "$_ldir" && printf '%s\n' "$_json" >> "$_ledger_path")
+    fi
+}
+
+scrub_lineage_env() {
+    # Unset every LINEAGE_* variable and OSC7602_TOKEN in the current shell.
+    _vars=$(env | awk -F= '/^LINEAGE_/ {print $1}')
+    for _v in $_vars; do
+        unset "$_v"
+    done
+    unset OSC7602_TOKEN 2>/dev/null || true
+}
+
+if [ $# -lt 1 ]; then
+    printf 'usage: lineage-wrap <emit-set|emit-spawn|emit-clear|record-edge|exec> [options]\n' >&2
+    exit 2
+fi
+
+CMD=$1
+shift
+
+APP="" ; ID="" ; HOST="" ; MACHINE="" ; CWD="" ; LOG="" ; AT=""
+PARENT_APP="" ; PARENT_ID="" ; PARENT_REL="" ; PARENT_AT=""
+PARENT_HOST="" ; PARENT_MACHINE="" ; PARENT_CWD="" ; PARENT_LOG=""
+CHILD_APP="" ; CHILD_ID="" ; CHILD_HOST="" ; CHILD_MACHINE="" ; CHILD_CWD="" ; CHILD_LOG=""
+REL="" ; NO_PARENT=0
+NOTIFY_DIR="${LINEAGE_NOTIFY_DIR:-}"
+LEDGER_PATH=""
+PID_VAL="$$"
+TIME_VAL=""
+TS_MS=""
+OUT_PATH=""
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --app) APP=$2; shift 2 ;;
+        --id) ID=$2; shift 2 ;;
+        --host) HOST=$2; shift 2 ;;
+        --machine) MACHINE=$2; shift 2 ;;
+        --cwd) CWD=$2; shift 2 ;;
+        --log) LOG=$2; shift 2 ;;
+        --at) AT=$2; shift 2 ;;
+        --rel) REL=$2; shift 2 ;;
+        --parent-app) PARENT_APP=$2; shift 2 ;;
+        --parent-id) PARENT_ID=$2; shift 2 ;;
+        --parent-rel) PARENT_REL=$2; shift 2 ;;
+        --parent-at) PARENT_AT=$2; shift 2 ;;
+        --parent-host) PARENT_HOST=$2; shift 2 ;;
+        --parent-machine) PARENT_MACHINE=$2; shift 2 ;;
+        --parent-cwd) PARENT_CWD=$2; shift 2 ;;
+        --parent-log) PARENT_LOG=$2; shift 2 ;;
+        --child-app) CHILD_APP=$2; shift 2 ;;
+        --child-id) CHILD_ID=$2; shift 2 ;;
+        --child-host) CHILD_HOST=$2; shift 2 ;;
+        --child-machine) CHILD_MACHINE=$2; shift 2 ;;
+        --child-cwd) CHILD_CWD=$2; shift 2 ;;
+        --child-log) CHILD_LOG=$2; shift 2 ;;
+        --notify-dir) NOTIFY_DIR=$2; shift 2 ;;
+        --ledger) LEDGER_PATH=$2; shift 2 ;;
+        --no-parent) NO_PARENT=1; shift 1 ;;
+        --pid) PID_VAL=$2; shift 2 ;;
+        --time) TIME_VAL=$2; shift 2 ;;
+        --ts-ms) TS_MS=$2; shift 2 ;;
+        --out) OUT_PATH=$2; shift 2 ;;
+        --) shift; break ;;
+        *) printf 'lineage-wrap: unknown option: %s\n' "$1" >&2; exit 2 ;;
+    esac
+done
+
+[ -n "$TIME_VAL" ] || TIME_VAL=$(date +%s)
+[ -n "$TS_MS" ] || TS_MS="${TIME_VAL}000"
+if [ -z "$LEDGER_PATH" ]; then
+    _xdg=${XDG_STATE_HOME:-"${HOME}/.local/state"}
+    LEDGER_PATH="${_xdg}/program-lineage/edges.jsonl"
+fi
+
+resolve_parent_from_env() {
+    [ "$NO_PARENT" -eq 1 ] && return 0
+    if [ -n "$PARENT_APP" ] && [ -n "$PARENT_ID" ]; then
+        [ -n "$PARENT_REL" ] || PARENT_REL="${REL:-spawn}"
+        return 0
+    fi
+    if [ "${LINEAGE_PARENT:-}" = "none" ]; then
+        return 0
+    fi
+    if [ -n "${LINEAGE_PARENT_APP:-}" ] && [ -n "${LINEAGE_PARENT_ID:-}" ]; then
+        PARENT_APP=$LINEAGE_PARENT_APP
+        PARENT_ID=$LINEAGE_PARENT_ID
+        PARENT_REL=${LINEAGE_PARENT_REL:-spawn}
+        PARENT_AT=${LINEAGE_PARENT_AT:-}
+        PARENT_HOST=${LINEAGE_PARENT_HOST:-}
+        PARENT_MACHINE=${LINEAGE_PARENT_MACHINE:-}
+        PARENT_CWD=${LINEAGE_PARENT_CWD:-}
+        PARENT_LOG=${LINEAGE_PARENT_LOG:-}
+    elif [ -n "${LINEAGE_APP:-}" ] && [ -n "${LINEAGE_ID:-}" ]; then
+        PARENT_APP=$LINEAGE_APP
+        PARENT_ID=$LINEAGE_ID
+        PARENT_REL="spawn"
+        PARENT_AT=${LINEAGE_AT:-}
+        PARENT_HOST=${LINEAGE_HOST:-}
+        PARENT_MACHINE=${LINEAGE_MACHINE:-}
+        PARENT_CWD=${LINEAGE_CWD:-}
+        PARENT_LOG=${LINEAGE_LOG:-}
+    fi
+}
+
+build_set_body() {
+    validate_token_chars "$APP" 32 || { printf 'lineage-wrap: invalid --app\n' >&2; exit 1; }
+    validate_token_chars "$ID" 128 || { printf 'lineage-wrap: invalid --id\n' >&2; exit 1; }
+    _b="op=set:app=${APP}:id=${ID}"
+    if [ -n "$HOST" ]; then
+        validate_host_chars "$HOST" || { printf 'lineage-wrap: invalid --host\n' >&2; exit 1; }
+        _b="${_b}:host=${HOST}"
+    fi
+    if [ -n "$MACHINE" ]; then
+        validate_token_chars "$MACHINE" 128 || { printf 'lineage-wrap: invalid --machine\n' >&2; exit 1; }
+        _b="${_b}:machine=${MACHINE}"
+    fi
+    if [ -n "$CWD" ]; then
+        ! has_ctrl "$CWD" || { printf 'lineage-wrap: control char in --cwd\n' >&2; exit 1; }
+        _b="${_b}:cwd=$(b64_encode "$CWD")"
+    fi
+    if [ -n "$LOG" ]; then
+        ! has_ctrl "$LOG" || { printf 'lineage-wrap: control char in --log\n' >&2; exit 1; }
+        _b="${_b}:log=$(b64_encode "$LOG")"
+    fi
+    if [ -n "$PARENT_APP" ] || [ -n "$PARENT_ID" ]; then
+        _prel=${PARENT_REL:-${REL:-spawn}}
+        validate_token_chars "$PARENT_APP" 32 || { printf 'lineage-wrap: invalid --parent-app\n' >&2; exit 1; }
+        validate_token_chars "$PARENT_ID" 128 || { printf 'lineage-wrap: invalid --parent-id\n' >&2; exit 1; }
+        validate_rel_chars "$_prel" || { printf 'lineage-wrap: invalid --parent-rel\n' >&2; exit 1; }
+        _b="${_b}:parent_app=${PARENT_APP}:parent_id=${PARENT_ID}:rel=${_prel}"
+        [ -n "$PARENT_AT" ] && _b="${_b}:parent_at=${PARENT_AT}"
+        [ -n "$PARENT_HOST" ] && _b="${_b}:parent_host=${PARENT_HOST}"
+        [ -n "$PARENT_MACHINE" ] && _b="${_b}:parent_machine=${PARENT_MACHINE}"
+        [ -n "$PARENT_CWD" ] && _b="${_b}:parent_cwd=$(b64_encode "$PARENT_CWD")"
+        [ -n "$PARENT_LOG" ] && _b="${_b}:parent_log=$(b64_encode "$PARENT_LOG")"
+    fi
+    printf '%s' "$_b"
+}
+
+case "$CMD" in
+    emit-set)
+        _body=$(build_set_body)
+        emit_osc_body "$_body" "$PID_VAL" "$TIME_VAL" "$OUT_PATH"
+        ;;
+    emit-spawn)
+        validate_token_chars "$APP" 32 || exit 1
+        validate_token_chars "$ID" 128 || exit 1
+        validate_token_chars "$CHILD_APP" 32 || exit 1
+        validate_rel_chars "$REL" || exit 1
+        _b="op=spawn:app=${APP}:id=${ID}:child_app=${CHILD_APP}"
+        [ -n "$CHILD_ID" ] && _b="${_b}:child_id=${CHILD_ID}"
+        _b="${_b}:rel=${REL}"
+        [ -n "$AT" ] && _b="${_b}:at=${AT}"
+        [ -n "$CHILD_HOST" ] && _b="${_b}:child_host=${CHILD_HOST}"
+        [ -n "$CHILD_MACHINE" ] && _b="${_b}:child_machine=${CHILD_MACHINE}"
+        [ -n "$CHILD_CWD" ] && _b="${_b}:child_cwd=$(b64_encode "$CHILD_CWD")"
+        [ -n "$CHILD_LOG" ] && _b="${_b}:child_log=$(b64_encode "$CHILD_LOG")"
+        emit_osc_body "$_b" "$PID_VAL" "$TIME_VAL" "$OUT_PATH"
+        ;;
+    emit-clear)
+        _b="op=clear"
+        [ -n "$APP" ] && _b="${_b}:app=${APP}"
+        [ -n "$ID" ] && _b="${_b}:id=${ID}"
+        emit_osc_body "$_b" "$PID_VAL" "$TIME_VAL" "$OUT_PATH"
+        ;;
+    record-edge)
+        _prel=${PARENT_REL:-${REL:-spawn}}
+        validate_token_chars "$APP" 32 || exit 1
+        validate_token_chars "$ID" 128 || exit 1
+        validate_token_chars "$PARENT_APP" 32 || exit 1
+        validate_token_chars "$PARENT_ID" 128 || exit 1
+        validate_rel_chars "$_prel" || exit 1
+        _pjson=$(build_session_json "$PARENT_APP" "$PARENT_ID" "$PARENT_AT" "$PARENT_HOST" "$PARENT_MACHINE" "$PARENT_CWD" "$PARENT_LOG")
+        _cjson=$(build_session_json "$APP" "$ID" "" "$HOST" "$MACHINE" "$CWD" "$LOG")
+        _edge="{\"v\":1,\"ts_ms\":${TS_MS},\"rel\":\"${_prel}\",\"parent\":${_pjson},\"child\":${_cjson}}"
+        write_edge_record "$_edge" "$NOTIFY_DIR" "$LEDGER_PATH" "$PID_VAL" "$TS_MS"
+        ;;
+    exec)
+        [ $# -gt 0 ] || { printf 'lineage-wrap exec: missing command after --\n' >&2; exit 2; }
+        resolve_parent_from_env
+        _saved_tok=${OSC7602_TOKEN:-}
+        _saved_notify=$NOTIFY_DIR
+
+        _body=$(build_set_body)
+        OSC7602_TOKEN=$_saved_tok emit_osc_body "$_body" "$PID_VAL" "$TIME_VAL" "$OUT_PATH"
+
+        if [ -n "$PARENT_APP" ] && [ -n "$PARENT_ID" ]; then
+            _prel=${PARENT_REL:-spawn}
+            _pjson=$(build_session_json "$PARENT_APP" "$PARENT_ID" "$PARENT_AT" "$PARENT_HOST" "$PARENT_MACHINE" "$PARENT_CWD" "$PARENT_LOG")
+            _cjson=$(build_session_json "$APP" "$ID" "" "$HOST" "$MACHINE" "$CWD" "$LOG")
+            _edge="{\"v\":1,\"ts_ms\":${TS_MS},\"rel\":\"${_prel}\",\"parent\":${_pjson},\"child\":${_cjson}}"
+            write_edge_record "$_edge" "$_saved_notify" "$LEDGER_PATH" "$PID_VAL" "$TS_MS"
+        fi
+
+        # Scrub all inherited LINEAGE_* and OSC7602_TOKEN before invoking child.
+        scrub_lineage_env
+        export LINEAGE_APP="$APP"
+        export LINEAGE_ID="$ID"
+        [ -n "$HOST" ]    && export LINEAGE_HOST="$HOST"
+        [ -n "$MACHINE" ] && export LINEAGE_MACHINE="$MACHINE"
+        [ -n "$CWD" ]     && export LINEAGE_CWD="$CWD"
+        [ -n "$LOG" ]     && export LINEAGE_LOG="$LOG"
+        [ -n "$AT" ]      && export LINEAGE_AT="$AT"
+
+        set +e
+        "$@"
+        _rc=$?
+        set -e
+
+        _end_time=$(date +%s)
+        [ "$_end_time" -ge "$TIME_VAL" ] || _end_time=$TIME_VAL
+        OSC7602_TOKEN=$_saved_tok emit_osc_body "op=clear" "$PID_VAL" "$_end_time" "$OUT_PATH"
+        exit "$_rc"
+        ;;
+    *)
+        printf 'lineage-wrap: unknown subcommand: %s\n' "$CMD" >&2
+        exit 2
+        ;;
+esac
