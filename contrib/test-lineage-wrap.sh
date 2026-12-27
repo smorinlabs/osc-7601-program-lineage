@@ -208,6 +208,18 @@ actual=$(exec_child_env PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID="c1${
 assert_eq "exec_long_chain_drops_outermost" "$actual" \
     "PROGRAM_LINEAGE_ANCESTORS=${_long#*,},claude-code:c1${_pad} PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
 
+# Details of a rejected declaration are not used, and one id is one session.
+NEST_LEDGER="${TMPDIR_TEST}/rejected/edges.jsonl"
+exec_child_env PROGRAM_LINEAGE_APP='bad app' PROGRAM_LINEAGE_ID=x1 PROGRAM_LINEAGE_HOST=devbox-1 \
+    PROGRAM_LINEAGE_LOG=/logs/x1.jsonl CODEX_THREAD_ID=x1 > /dev/null
+case "$(cat "$NEST_LEDGER")" in
+    *'"parent":{"app":"codex","id":"x1"}'*) printf 'PASS [exec_rejected_declaration_details_unused]\n' ;;
+    *) printf 'FAIL [exec_rejected_declaration_details_unused]: %s\n' "$(cat "$NEST_LEDGER")" >&2; exit 1 ;;
+esac
+actual=$(exec_child_env CODEX_THREAD_ID=x1 OPENCODE_SESSION_ID=x1)
+assert_eq "exec_one_id_is_one_session" "$actual" \
+    "PROGRAM_LINEAGE_ANCESTORS=codex:x1 PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+
 # 12. exec: when nothing can be recorded or emitted, the command still runs and keeps its exit
 #     code. Paths below a regular file fail for every user, root included.
 BLOCKER="${TMPDIR_TEST}/regular-file"

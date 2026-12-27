@@ -233,12 +233,15 @@ fn inherited_chain(env: &BTreeMap<String, String>) -> Vec<Vec<SessionRef>> {
 
     // A session that follows the spec removes these variables before it starts
     // anything, so one that is still set was set further in than `ambient`.
-    let inner: Vec<SessionRef> = KNOWN_AGENTS
-        .iter()
-        .filter_map(|(app, var)| Some((app, get_valid(env, var, validate_id)?)))
-        .filter(|(_, id)| Some(*id) != ambient_id.as_deref())
-        .map(|(app, id)| SessionRef::new(*app, id))
-        .collect();
+    let mut inner: Vec<SessionRef> = Vec::new();
+    for (app, var) in KNOWN_AGENTS {
+        let Some(id) = get_valid(env, var, validate_id) else {
+            continue;
+        };
+        if Some(id) != ambient_id.as_deref() && inner.iter().all(|session| session.id != id) {
+            inner.push(SessionRef::new(*app, id));
+        }
+    }
     if !inner.is_empty() {
         chain.push(inner);
     }

@@ -305,6 +305,9 @@ find_inherited_chain() {
     for _agent in $KNOWN_AGENTS; do
         eval "_sid=\${${_agent#*:}:-}"
         validate_token_chars "$_sid" 128 && [ "$_sid" != "$_ambient_id" ] || continue
+        case "${_inner}|" in
+            *":${_sid}|"*) continue ;; # the same session under another variable
+        esac
         _inner="${_inner:+${_inner}|}${_agent%%:*}:${_sid}"
     done
     [ -z "$_inner" ] || CHAIN="${CHAIN:+${CHAIN},}${_inner}"
@@ -350,7 +353,7 @@ resolve_lineage_from_env() {
                 PARENT_APP=${_current%%:*}
                 PARENT_ID=${_current#*:}
                 PARENT_REL="spawn"
-                if [ "$PARENT_ID" = "${PROGRAM_LINEAGE_ID:-}" ]; then
+                if [ "$PARENT_ID" = "$_ambient_id" ]; then
                     take_parent_locators PROGRAM_LINEAGE_
                 fi
                 ;;

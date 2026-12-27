@@ -421,6 +421,39 @@
         "id": "c1"
       },
       "expected_ancestors": "borg1:b1,claude-code:c1"
+    },
+    {
+      "name": "details_of_a_rejected_declaration_are_not_used",
+      "self_app": "borg1",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "bad app",
+        "PROGRAM_LINEAGE_ID": "x1",
+        "PROGRAM_LINEAGE_HOST": "devbox-1",
+        "PROGRAM_LINEAGE_LOG": "/logs/x1.jsonl",
+        "CODEX_THREAD_ID": "x1"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "codex",
+        "id": "x1"
+      },
+      "expected_ancestors": "codex:x1"
+    },
+    {
+      "name": "two_agent_variables_with_one_id_are_one_session",
+      "self_app": "borg1",
+      "env": {
+        "CODEX_THREAD_ID": "x1",
+        "OPENCODE_SESSION_ID": "x1"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "codex",
+        "id": "x1"
+      },
+      "expected_ancestors": "codex:x1"
     }
   ],
   "current_session_cases": [
@@ -486,6 +519,19 @@
           "app": "claude-code",
           "id": "c1"
         },
+        {
+          "app": "codex",
+          "id": "x1"
+        }
+      ]
+    },
+    {
+      "name": "two_agent_variables_with_one_id_are_one_session",
+      "env": {
+        "CODEX_THREAD_ID": "x1",
+        "OPENCODE_SESSION_ID": "x1"
+      },
+      "expected": [
         {
           "app": "codex",
           "id": "x1"

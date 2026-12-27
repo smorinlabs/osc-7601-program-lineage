@@ -319,7 +319,7 @@ Only names that start with `PROGRAM_LINEAGE_` belong to this specification. Othe
 A script or tool with no session of its own uses these steps to find the session that started it. A new session uses the same steps to find its parent (Section 10.4, step 4).
 
 1. Read `PROGRAM_LINEAGE_APP` and `PROGRAM_LINEAGE_ID`. If both are valid, they name the **declared** session.
-2. Read each variable listed in Section 10.7. Ignore values that are empty, invalid, or equal to the declared session's `id`. Those that remain name **undeclared** sessions: agents that do not follow this specification.
+2. Read each variable listed in Section 10.7. Ignore values that are empty, invalid, or equal to the declared session's `id`. Those that remain name **undeclared** sessions: agents that do not follow this specification. Variables that hold the same value name one session, which takes the first matching `app` in the Section 10.7 table.
 3. Choose by the number of undeclared sessions:
 
 | Undeclared sessions | Current session |
