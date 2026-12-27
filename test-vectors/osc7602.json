@@ -1,6 +1,6 @@
 {
   "spec": "OSC 7602",
-  "rev": "0.1",
+  "rev": "0.2",
   "token": "test-token-0123456789abcdef",
   "valid": [
     {

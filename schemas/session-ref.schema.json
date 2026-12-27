@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/smorinlabs/osc-7601-program-lineage/schemas/session-ref.schema.json",
   "title": "Program Lineage SessionRef",
-  "description": "Cross-agent session identity and optional locators defined by OSC 7601 (rev 0.1).",
+  "description": "Cross-agent session identity and optional locators defined by OSC 7601 (rev 0.2).",
   "type": "object",
   "required": ["app", "id"],
   "properties": {

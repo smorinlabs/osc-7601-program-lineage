@@ -1,6 +1,6 @@
 {
   "spec": "OSC 7601 Lineage Edge JSON",
-  "rev": "0.1",
+  "rev": "0.2",
   "valid_edges": [
     {
       "name": "minimal_edge",

@@ -4,7 +4,7 @@ Pure-Rust, zero-internal-dependency reference implementation of:
 
 - **OSC 7601** ([`SPEC.md`](../../SPEC.md)) — Program Lineage Protocol encoder, parser, and stateful `LineageEmitter`
 - **OSC 7602** ([`SPEC-7602.md`](../../SPEC-7602.md)) — Authenticated Program Lineage `AuthToken`, SHA-256 MAC encoder/verifier, `AutoEmitter`, and terminal-side `PaneState` lock-on-verify state machine
-- **`PROGRAM_LINEAGE_*` Process Handoff** — Precedence resolver (`CLI > PROGRAM_LINEAGE_PARENT_* > ambient PROGRAM_LINEAGE_*`) and scrub-all child environment builder
+- **`PROGRAM_LINEAGE_*` Process Handoff** — Precedence resolver (`CLI > PROGRAM_LINEAGE_PARENT_* > current session`), current-session lookup, `PROGRAM_LINEAGE_ANCESTORS` builder and parser, and scrub-all child environment builder
 - **Parent Dropbox & XDG Ledger** — Canonical `LineageEdge`, `ChildLinked`, and `ChildHeader` types, atomic `PROGRAM_LINEAGE_NOTIFY_DIR` writer/drainer, and `$XDG_STATE_HOME/program-lineage/edges.jsonl` ledger
 
 ## Quick Example
