@@ -330,6 +330,22 @@ for _notes in 'PROGRAM_LINEAGE_* are removed' 'PROGRAM_LINEAGE_ID or TOKEN_FILE'
     assert_eq "exec_survives_unusual_environment" "${actual}:${_rc}" "/t:removed:7"
 done
 
+# The caller's own variables reach the command unchanged, whatever they are called.
+_own=""
+for _name in ANCESTORS APP AT CHAIN CHILD_APP CHILD_CWD CHILD_HOST CHILD_ID CHILD_LOG CHILD_MACHINE CMD \
+    CWD HOST ID KNOWN_AGENTS LEDGER_PATH LOG MACHINE MAX_ANCESTORS NOTIFY_DIR NO_PARENT \
+    OUT_PATH PARENT_APP PARENT_AT PARENT_CWD PARENT_HOST PARENT_ID PARENT_LOG PARENT_MACHINE \
+    PARENT_REL PID_VAL REL TIME_VAL TS_MS; do
+    _own="${_own} ${_name}=mine"
+done
+# shellcheck disable=SC2086 # split on purpose
+actual=$(env -i PATH="$PATH" HOME="$TMPDIR_TEST" $_own sh "$WRAP" exec --app borg1 --id b1 --host h1 \
+    --parent-app codex --parent-id x1 --out /dev/null -- env | grep -vE '^(_|PWD|OLDPWD|SHLVL)=' | sort)
+# shellcheck disable=SC2086
+expected=$(env -i PATH="$PATH" HOME="$TMPDIR_TEST" $_own PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 \
+    PROGRAM_LINEAGE_HOST=h1 PROGRAM_LINEAGE_ANCESTORS=codex:x1 env | sort)
+assert_eq "exec_keeps_caller_variables" "$actual" "$expected"
+
 # 13. record-edge: recording is the whole job, so a failure is still reported.
 if sh "$WRAP" record-edge --app borg1 --id b1 --parent-app claude-code --parent-id c1 --rel spawn \
     --ledger "$BLOCKER/edges.jsonl" 2>/dev/null; then
