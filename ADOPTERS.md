@@ -10,7 +10,7 @@ Track terminals, multiplexers, programs, agents, libraries, and wrappers impleme
 
 ## Programs & Coding Agents
 
-| Program | OSC 7601 | OSC 7602 | `LINEAGE_*` Env & CLI | `LINEAGE_NOTIFY_DIR` / `edges.jsonl` | Status |
+| Program | OSC 7601 | OSC 7602 | `PROGRAM_LINEAGE_*` Env & CLI | `PROGRAM_LINEAGE_NOTIFY_DIR` / `edges.jsonl` | Status |
 |---|---|---|---|---|---|
 | `borg1` | In progress | In progress | In progress | In progress | Primary reference adopter (implemented on feature branch; pending release) |
 | Claude Code (via hook adapter) | Planned | — | Planned | Planned | Planned companion `SessionStart` / `PostToolUse` hook adapter (using [`contrib/lineage-wrap`](contrib/lineage-wrap)) |
@@ -25,5 +25,5 @@ Track terminals, multiplexers, programs, agents, libraries, and wrappers impleme
 ## Rollout & Adapter Roadmap
 
 1. **Specification & Reference Tooling (Published, `rev 0.1`):** Wire specs ([`SPEC.md`](SPEC.md), [`SPEC-7602.md`](SPEC-7602.md)), Draft 2020-12 JSON schemas, valid/invalid test vectors, pure-Rust `osc7601` crate, and zero-dependency POSIX `contrib/lineage-wrap`.
-2. **Native Coding-Agent Adoption (In Progress):** End-to-end reference implementation in `borg1` covering OSC 7601/7602 emission, `LINEAGE_*` scrubbing/export, `--parent*` / `--no-parent` CLI flags, private `0700` `LINEAGE_NOTIFY_DIR` dropbox draining, and session log persistence.
-3. **Hook Adapters & Cross-Tab Launchers (Planned):** Turnkey `SessionStart` / `PostToolUse` hook adapters for agents without native support (such as Claude Code) and launcher conventions for passing `--parent` / `LINEAGE_NOTIFY_DIR` across terminal tabs and worktrees.
+2. **Native Coding-Agent Adoption (In Progress):** End-to-end reference implementation in `borg1` covering OSC 7601/7602 emission, `PROGRAM_LINEAGE_*` scrubbing/export, `--parent*` / `--no-parent` CLI flags, private `0700` `PROGRAM_LINEAGE_NOTIFY_DIR` dropbox draining, and session log persistence.
+3. **Hook Adapters & Cross-Tab Launchers (Planned):** Turnkey `SessionStart` / `PostToolUse` hook adapters for agents without native support (such as Claude Code) and launcher conventions for passing `--parent` / `PROGRAM_LINEAGE_NOTIFY_DIR` across terminal tabs and worktrees.

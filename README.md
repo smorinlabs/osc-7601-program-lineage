@@ -23,8 +23,8 @@ Everything in this repository shares a single cross-agent **Session Reference** 
 |---|---|---|
 | **Terminal (Core)** | **`OSC 7601`** ([`SPEC.md`](SPEC.md)) | Unauthenticated, SSH/hook-friendly escape sequence (`op=set`, `op=spawn`, `op=clear`) so terminals build live cross-pane lineage graphs |
 | **Terminal (Auth Add-on)** | **`OSC 7602`** ([`SPEC-7602.md`](SPEC-7602.md)) | Optional per-pane `OSC7602_TOKEN` + SHA-256 `mac` locking a pane's lineage record against spoofed subprocess stdout |
-| **Parent → Child Handoff** | **`LINEAGE_*` env + CLI flags** ([`SPEC.md`](SPEC.md#10-process-handoff-environment-variables--cli-flags)) | Discrete POSIX-friendly env vars (`LINEAGE_APP`/`LINEAGE_ID` ambient self, `LINEAGE_PARENT_*` explicit override, scrub-all) and recommended CLI flags (`--parent`, `--parent-rel`, `--no-parent`, `--session-id`) |
-| **Parent Log & Cross-Agent Ledger** | **`LINEAGE_NOTIFY_DIR` + XDG `edges.jsonl`** ([`SPEC.md`](SPEC.md#11-parent-log-back-channel--fallback-ledger)) | Atomic `0700` file dropbox for live parents + `$XDG_STATE_HOME/program-lineage/edges.jsonl` (`0600`) fallback ledger, reusing one canonical JSON edge schema |
+| **Parent → Child Handoff** | **`PROGRAM_LINEAGE_*` env + CLI flags** ([`SPEC.md`](SPEC.md#10-process-handoff-environment-variables--cli-flags)) | Discrete POSIX-friendly env vars (`PROGRAM_LINEAGE_APP`/`PROGRAM_LINEAGE_ID` ambient self, `PROGRAM_LINEAGE_PARENT_*` explicit override, scrub-all) and recommended CLI flags (`--parent`, `--parent-rel`, `--no-parent`, `--session-id`) |
+| **Parent Log & Cross-Agent Ledger** | **`PROGRAM_LINEAGE_NOTIFY_DIR` + XDG `edges.jsonl`** ([`SPEC.md`](SPEC.md#11-parent-log-back-channel--fallback-ledger)) | Atomic `0700` file dropbox for live parents + `$XDG_STATE_HOME/program-lineage/edges.jsonl` (`0600`) fallback ledger, reusing one canonical JSON edge schema |
 
 ## Quick Examples
 
@@ -48,23 +48,23 @@ Clear the live pane binding on exit (without erasing recorded graph edges):
 ESC ] 7601 ; op=clear ESC \
 ```
 
-### 2. Process handoff (`LINEAGE_*` env & CLI)
+### 2. Process handoff (`PROGRAM_LINEAGE_*` env & CLI)
 
 ```sh
 # Running parent exports its own identity to tools/hooks:
-export LINEAGE_APP=claude
-export LINEAGE_ID=parent-001
-export LINEAGE_HOST=devbox-1
-export LINEAGE_CWD=/home/alice/projects/api
-export LINEAGE_LOG=/home/alice/.claude/projects/api/parent-001.jsonl
+export PROGRAM_LINEAGE_APP=claude
+export PROGRAM_LINEAGE_ID=parent-001
+export PROGRAM_LINEAGE_HOST=devbox-1
+export PROGRAM_LINEAGE_CWD=/home/alice/projects/api
+export PROGRAM_LINEAGE_LOG=/home/alice/.claude/projects/api/parent-001.jsonl
 
-# A direct subprocess child inherits LINEAGE_* as its parent (rel=spawn),
+# A direct subprocess child inherits PROGRAM_LINEAGE_* as its parent (rel=spawn),
 # or a cross-tab launcher passes explicit CLI flags:
 borg1 --parent claude:parent-001 --parent-rel spinoff --parent-at msg_42 \
       --parent-cwd /home/alice/projects/api --session-id 019a0000-0000-7000-8000-000000000002
 ```
 
-### 3. Canonical Lineage Edge JSON (`LINEAGE_NOTIFY_DIR` & `edges.jsonl`)
+### 3. Canonical Lineage Edge JSON (`PROGRAM_LINEAGE_NOTIFY_DIR` & `edges.jsonl`)
 
 ```json
 {
@@ -98,7 +98,7 @@ borg1 --parent claude:parent-001 --parent-rel spinoff --parent-at msg_42 \
 | [`docs/PRIOR-ART.md`](docs/PRIOR-ART.md) | Survey and comparison against OSC 7501, OSC 7577, OSC 7, OSC 3008, OSC 26, W3C Trace Context, OpenTelemetry GenAI, OpenLineage, and ACP |
 | [`schemas/`](schemas/) | JSON Schema (Draft 2020-12) definitions for `SessionRef`, `LineageEdge`, `ChildLinked`, and `ChildHeader` |
 | [`test-vectors/`](test-vectors/) | Machine-readable valid and invalid test vectors for OSC 7601, OSC 7602 SHA-256 MACs, pane-lock transitions, env precedence/scrubbing, and canonical edge JSON |
-| [`contrib/lineage-wrap`](contrib/lineage-wrap) | Zero-dependency POSIX `sh` helper for emitting OSC 7601/7602, resolving/scrubbing `LINEAGE_*`, and writing atomic dropbox/ledger edges |
+| [`contrib/lineage-wrap`](contrib/lineage-wrap) | Zero-dependency POSIX `sh` helper for emitting OSC 7601/7602, resolving/scrubbing `PROGRAM_LINEAGE_*`, and writing atomic dropbox/ledger edges |
 | [`implementations/rust/`](implementations/rust/) | Pure-Rust `osc7601` reference crate implementing every layer and verifying every test vector in CI |
 | [`ADOPTERS.md`](ADOPTERS.md) | Ecosystem tracker for terminals, programs/agents, libraries, and hook adapters |
 

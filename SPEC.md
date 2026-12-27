@@ -12,8 +12,8 @@
 The **Program Lineage Protocol** defines a minimal, program-agnostic way for interactive terminal programs, coding agents, shells, editors, and workflow tools to **declare their session identity**, **propagate parent provenance across process and terminal-tab boundaries**, and **record bidirectional parent↔child relationships** across:
 
 1. **Terminals and multiplexers** — via the **`OSC 7601`** escape sequence over the PTY.
-2. **Child processes and launchers** — via the **`LINEAGE_*`** environment variable contract and recommended CLI flags.
-3. **Parent and child session logs** — via an atomic parent dropbox (**`LINEAGE_NOTIFY_DIR`**), a user-local fallback ledger (**`$XDG_STATE_HOME/program-lineage/edges.jsonl`**), and canonical JSON schemas.
+2. **Child processes and launchers** — via the **`PROGRAM_LINEAGE_*`** environment variable contract and recommended CLI flags.
+3. **Parent and child session logs** — via an atomic parent dropbox (**`PROGRAM_LINEAGE_NOTIFY_DIR`**), a user-local fallback ledger (**`$XDG_STATE_HOME/program-lineage/edges.jsonl`**), and canonical JSON schemas.
 
 Like **OSC 7501** (*Program Status Protocol*), `OSC 7601` communicates **facts only** and leaves presentation (tab trees, badges, jump-to-parent shortcuts, session maps) entirely to the terminal or downstream tooling.
 
@@ -225,14 +225,14 @@ Every running session **SHOULD** export its *own* identity into child subprocess
 
 | Variable | Required | Value |
 |---|---|---|
-| `LINEAGE_APP` | Yes | Current session's `app` |
-| `LINEAGE_ID` | Yes | Current session's `id` |
-| `LINEAGE_HOST` | Optional | Current session's `host` |
-| `LINEAGE_MACHINE` | Optional | Current session's `machine` |
-| `LINEAGE_CWD` | Optional | Current session's `cwd` (raw UTF-8 path, *not* Base64) |
-| `LINEAGE_LOG` | Optional | Current session's `log` (raw UTF-8 path/URI, *not* Base64) |
-| `LINEAGE_AT` | Optional | Current checkpoint/sequence/turn in parent |
-| `LINEAGE_NOTIFY_DIR` | Optional | Live parent's private `0700` dropbox directory (Section 11) |
+| `PROGRAM_LINEAGE_APP` | Yes | Current session's `app` |
+| `PROGRAM_LINEAGE_ID` | Yes | Current session's `id` |
+| `PROGRAM_LINEAGE_HOST` | Optional | Current session's `host` |
+| `PROGRAM_LINEAGE_MACHINE` | Optional | Current session's `machine` |
+| `PROGRAM_LINEAGE_CWD` | Optional | Current session's `cwd` (raw UTF-8 path, *not* Base64) |
+| `PROGRAM_LINEAGE_LOG` | Optional | Current session's `log` (raw UTF-8 path/URI, *not* Base64) |
+| `PROGRAM_LINEAGE_AT` | Optional | Current checkpoint/sequence/turn in parent |
+| `PROGRAM_LINEAGE_NOTIFY_DIR` | Optional | Live parent's private `0700` dropbox directory (Section 11) |
 
 ### 10.2 Explicit Launch-Time Parent Environment Variables
 
@@ -240,17 +240,17 @@ When a launcher opens a child in a **new terminal tab/PTY** or wraps a program t
 
 | Variable | Required | Value |
 |---|---|---|
-| `LINEAGE_PARENT_APP` | Yes* | Parent's `app` |
-| `LINEAGE_PARENT_ID` | Yes* | Parent's `id` |
-| `LINEAGE_PARENT_REL` | Optional | Relationship `rel` (defaults to `spawn` if omitted) |
-| `LINEAGE_PARENT_AT` | Optional | Parent checkpoint `at` |
-| `LINEAGE_PARENT_HOST` | Optional | Parent's `host` |
-| `LINEAGE_PARENT_MACHINE` | Optional | Parent's `machine` |
-| `LINEAGE_PARENT_CWD` | Optional | Parent's `cwd` |
-| `LINEAGE_PARENT_LOG` | Optional | Parent's `log` |
-| `LINEAGE_PARENT` | Opt-out only | Literal `none` suppresses all ambient env parent inheritance |
+| `PROGRAM_LINEAGE_PARENT_APP` | Yes* | Parent's `app` |
+| `PROGRAM_LINEAGE_PARENT_ID` | Yes* | Parent's `id` |
+| `PROGRAM_LINEAGE_PARENT_REL` | Optional | Relationship `rel` (defaults to `spawn` if omitted) |
+| `PROGRAM_LINEAGE_PARENT_AT` | Optional | Parent checkpoint `at` |
+| `PROGRAM_LINEAGE_PARENT_HOST` | Optional | Parent's `host` |
+| `PROGRAM_LINEAGE_PARENT_MACHINE` | Optional | Parent's `machine` |
+| `PROGRAM_LINEAGE_PARENT_CWD` | Optional | Parent's `cwd` |
+| `PROGRAM_LINEAGE_PARENT_LOG` | Optional | Parent's `log` |
+| `PROGRAM_LINEAGE_PARENT` | Opt-out only | Literal `none` suppresses all ambient env parent inheritance |
 
-*\*When `LINEAGE_PARENT_APP` or `LINEAGE_PARENT_ID` is set, both **MUST** be present and valid for an explicit parent env override to take effect.*
+*\*When `PROGRAM_LINEAGE_PARENT_APP` or `PROGRAM_LINEAGE_PARENT_ID` is set, both **MUST** be present and valid for an explicit parent env override to take effect.*
 
 ### 10.3 Recommended CLI Flags
 
@@ -265,23 +265,23 @@ Native programs **SHOULD** support the following CLI flags:
 | `--parent-machine <id>` | Parent stable machine ID |
 | `--parent-cwd <path>` | Parent working directory |
 | `--parent-log <path>` | Parent log path or URI |
-| `--no-parent` | Explicitly start a root session with no parent (ignores `LINEAGE_*` env) |
+| `--no-parent` | Explicitly start a root session with no parent (ignores `PROGRAM_LINEAGE_*` env) |
 | `--session-id <id>` | Pin the child's session ID upfront (enables launchers to know `child_id` before launch) |
 
 ### 10.4 Precedence & Scrub-All Invariant (CRITICAL)
 
 At session startup, resolve parent provenance in strict descending precedence:
 
-1. **Opt-out:** `--no-parent` (or `LINEAGE_PARENT=none` when no `--parent` flag is passed) → **no parent**.
+1. **Opt-out:** `--no-parent` (or `PROGRAM_LINEAGE_PARENT=none` when no `--parent` flag is passed) → **no parent**.
 2. **CLI flags:** `--parent` (+ `--parent-*`).
-3. **Explicit parent env:** `LINEAGE_PARENT_APP` + `LINEAGE_PARENT_ID` (+ `LINEAGE_PARENT_*`).
-4. **Inherited ambient self env:** `LINEAGE_APP` + `LINEAGE_ID` (+ `LINEAGE_*`), with default `rel = "spawn"`.
+3. **Explicit parent env:** `PROGRAM_LINEAGE_PARENT_APP` + `PROGRAM_LINEAGE_PARENT_ID` (+ `PROGRAM_LINEAGE_PARENT_*`).
+4. **Inherited ambient self env:** `PROGRAM_LINEAGE_APP` + `PROGRAM_LINEAGE_ID` (+ `PROGRAM_LINEAGE_*`), with default `rel = "spawn"`.
 5. **None:** Root session.
 
-**Scrub-all invariant:** Before spawning *any* subprocess (shell tool, hook, plugin, child process), a program **MUST** remove **all** inherited `LINEAGE_*` variables (including `LINEAGE_PARENT*`, `LINEAGE_NOTIFY_DIR`, and all ambient `LINEAGE_*`), and then inject only its *own* fresh ambient `LINEAGE_*` variables (plus its own `LINEAGE_NOTIFY_DIR`, if used). This guarantees:
-- one-shot `LINEAGE_PARENT_*` values never leak to grandchildren,
-- stale grandparent fields (e.g. `LINEAGE_LOG` from a grandparent when the child is ephemeral) never leak, and
-- a child's `LINEAGE_NOTIFY_DIR` belongs strictly to the immediate parent.
+**Scrub-all invariant:** Before spawning *any* subprocess (shell tool, hook, plugin, child process), a program **MUST** remove **all** inherited `PROGRAM_LINEAGE_*` variables (including `PROGRAM_LINEAGE_PARENT*`, `PROGRAM_LINEAGE_NOTIFY_DIR`, and all ambient `PROGRAM_LINEAGE_*`), and then inject only its *own* fresh ambient `PROGRAM_LINEAGE_*` variables (plus its own `PROGRAM_LINEAGE_NOTIFY_DIR`, if used). This guarantees:
+- one-shot `PROGRAM_LINEAGE_PARENT_*` values never leak to grandchildren,
+- stale grandparent fields (e.g. `PROGRAM_LINEAGE_LOG` from a grandparent when the child is ephemeral) never leak, and
+- a child's `PROGRAM_LINEAGE_NOTIFY_DIR` belongs strictly to the immediate parent.
 
 ---
 
@@ -293,11 +293,11 @@ This specification standardizes **one canonical JSON edge record** delivered thr
 
 1. **Layer 1 — In-process creation (`/fork`, `/rewind`, built-in subagents):** The parent already owns its log writer and appends a `child_linked` record directly under its own lock and sequence counter.
 2. **Layer 2 — Launcher / pre-assigned `--session-id`:** When an external launcher (such as a cross-tab spinoff script) pre-generates `child_id` and passes `--session-id <child_id>`, it knows `child_id` immediately and notifies the parent (via Layer 3's dropbox and/or `OSC 7601 op=spawn`).
-3. **Layer 3 — Atomic file dropbox (`LINEAGE_NOTIFY_DIR`) + XDG edge ledger fallback:**
-   - **Live parent dropbox (`LINEAGE_NOTIFY_DIR`):**
-     - A live parent session creates a private directory (mode `0700`) scoped to that session or tool invocation and exports its absolute path as `LINEAGE_NOTIFY_DIR`.
-     - When a child session starts up and observes `LINEAGE_NOTIFY_DIR`, it atomically writes one JSON edge file (`<unique-id>.json`, mode `0600`, written to a temporary sibling file `.tmp-<unique-id>` and `rename(2)`d into place) into `LINEAGE_NOTIFY_DIR`.
-     - The parent drains `LINEAGE_NOTIFY_DIR` (on tool completion, periodic watch, and shutdown), validates each file, appends valid edges to its own log as `child_linked` records, and unlinks consumed files.
+3. **Layer 3 — Atomic file dropbox (`PROGRAM_LINEAGE_NOTIFY_DIR`) + XDG edge ledger fallback:**
+   - **Live parent dropbox (`PROGRAM_LINEAGE_NOTIFY_DIR`):**
+     - A live parent session creates a private directory (mode `0700`) scoped to that session or tool invocation and exports its absolute path as `PROGRAM_LINEAGE_NOTIFY_DIR`.
+     - When a child session starts up and observes `PROGRAM_LINEAGE_NOTIFY_DIR`, it atomically writes one JSON edge file (`<unique-id>.json`, mode `0600`, written to a temporary sibling file `.tmp-<unique-id>` and `rename(2)`d into place) into `PROGRAM_LINEAGE_NOTIFY_DIR`.
+     - The parent drains `PROGRAM_LINEAGE_NOTIFY_DIR` (on tool completion, periodic watch, and shutdown), validates each file, appends valid edges to its own log as `child_linked` records, and unlinks consumed files.
      - **Dropbox validation rules for parents:**
        - Ignore dotfiles (`.tmp-*`) and subdirectories.
        - Reject symlinks (`O_NOFOLLOW` / `lstat`) and files exceeding `8192` bytes.
@@ -305,8 +305,8 @@ This specification standardizes **one canonical JSON edge record** delivered thr
        - Enforce a per-turn/per-tool cap (RECOMMENDED: `64` edges per tool call) to prevent dropbox flooding.
    - **Shared user-local XDG fallback ledger:**
      - Path: `${XDG_STATE_HOME:-$HOME/.local/state}/program-lineage/edges.jsonl` (directory mode `0700`, file mode `0600`).
-     - When `LINEAGE_NOTIFY_DIR` is absent (for example: cross-tab spinoff, stopped parent, or a third-party parent like Claude Code/Codex whose log cannot be appended to), the child or launcher appends one newline-terminated canonical JSON edge line to `edges.jsonl` (using `O_APPEND` / advisory lock, keeping each line ≤ `4096` bytes for atomic append safety on POSIX).
-     - Implementations **MAY** also mirror every created edge to `edges.jsonl` even when `LINEAGE_NOTIFY_DIR` is present, so machine-wide session indexers have a single unified feed.
+     - When `PROGRAM_LINEAGE_NOTIFY_DIR` is absent (for example: cross-tab spinoff, stopped parent, or a third-party parent like Claude Code/Codex whose log cannot be appended to), the child or launcher appends one newline-terminated canonical JSON edge line to `edges.jsonl` (using `O_APPEND` / advisory lock, keeping each line ≤ `4096` bytes for atomic append safety on POSIX).
+     - Implementations **MAY** also mirror every created edge to `edges.jsonl` even when `PROGRAM_LINEAGE_NOTIFY_DIR` is present, so machine-wide session indexers have a single unified feed.
 
 ---
 
@@ -314,7 +314,7 @@ This specification standardizes **one canonical JSON edge record** delivered thr
 
 All JSON schemas are published under [`schemas/`](schemas/) (JSON Schema Draft 2020-12).
 
-### 12.1 Canonical `LineageEdge` (`LINEAGE_NOTIFY_DIR/*.json` and `edges.jsonl`)
+### 12.1 Canonical `LineageEdge` (`PROGRAM_LINEAGE_NOTIFY_DIR/*.json` and `edges.jsonl`)
 
 ```json
 {
@@ -401,7 +401,7 @@ Recommended additive field in a child session's log header (or metadata record):
 | `MAX_HOST_BYTES` | `253` bytes | `host`, `parent_host`, `child_host` (RFC 1035 max hostname) |
 | `MAX_MACHINE_BYTES` | `128` bytes | `machine`, `parent_machine`, `child_machine` |
 | `MAX_PATH_DECODED_BYTES` | `1024` bytes | Decoded UTF-8 bytes of `cwd`, `log`, `parent_cwd`, `parent_log`, `child_cwd`, `child_log` |
-| `MAX_NOTIFY_FILE_BYTES` | `8192` bytes | Maximum size of a single JSON edge file in `LINEAGE_NOTIFY_DIR` |
+| `MAX_NOTIFY_FILE_BYTES` | `8192` bytes | Maximum size of a single JSON edge file in `PROGRAM_LINEAGE_NOTIFY_DIR` |
 | `MAX_LEDGER_LINE_BYTES` | `4096` bytes | Recommended maximum byte length of a single line in `edges.jsonl` |
 
 ---

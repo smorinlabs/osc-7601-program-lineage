@@ -13,12 +13,12 @@
       "name": "ambient_self_inherited_as_spawn",
       "self_app": "borg1",
       "env": {
-        "LINEAGE_APP": "claude",
-        "LINEAGE_ID": "parent-001",
-        "LINEAGE_HOST": "devbox-1",
-        "LINEAGE_CWD": "/home/alice/projects/api",
-        "LINEAGE_LOG": "/home/alice/.claude/projects/api/parent-001.jsonl",
-        "LINEAGE_AT": "msg_42"
+        "PROGRAM_LINEAGE_APP": "claude",
+        "PROGRAM_LINEAGE_ID": "parent-001",
+        "PROGRAM_LINEAGE_HOST": "devbox-1",
+        "PROGRAM_LINEAGE_CWD": "/home/alice/projects/api",
+        "PROGRAM_LINEAGE_LOG": "/home/alice/.claude/projects/api/parent-001.jsonl",
+        "PROGRAM_LINEAGE_AT": "msg_42"
       },
       "cli": {},
       "expected": {
@@ -35,12 +35,12 @@
       "name": "explicit_parent_env_overrides_ambient",
       "self_app": "borg1",
       "env": {
-        "LINEAGE_APP": "bash",
-        "LINEAGE_ID": "ambient-shell",
-        "LINEAGE_PARENT_APP": "claude",
-        "LINEAGE_PARENT_ID": "parent-001",
-        "LINEAGE_PARENT_REL": "spinoff",
-        "LINEAGE_PARENT_CWD": "/home/alice/projects/api"
+        "PROGRAM_LINEAGE_APP": "bash",
+        "PROGRAM_LINEAGE_ID": "ambient-shell",
+        "PROGRAM_LINEAGE_PARENT_APP": "claude",
+        "PROGRAM_LINEAGE_PARENT_ID": "parent-001",
+        "PROGRAM_LINEAGE_PARENT_REL": "spinoff",
+        "PROGRAM_LINEAGE_PARENT_CWD": "/home/alice/projects/api"
       },
       "cli": {},
       "expected": {
@@ -54,9 +54,9 @@
       "name": "cli_overrides_everything_including_env_opt_out",
       "self_app": "borg1",
       "env": {
-        "LINEAGE_PARENT": "none",
-        "LINEAGE_APP": "claude",
-        "LINEAGE_ID": "parent-001"
+        "PROGRAM_LINEAGE_PARENT": "none",
+        "PROGRAM_LINEAGE_APP": "claude",
+        "PROGRAM_LINEAGE_ID": "parent-001"
       },
       "cli": {
         "parent": "codex:thr-99",
@@ -88,10 +88,10 @@
       "name": "cli_no_parent_suppresses_all",
       "self_app": "borg1",
       "env": {
-        "LINEAGE_APP": "claude",
-        "LINEAGE_ID": "parent-001",
-        "LINEAGE_PARENT_APP": "codex",
-        "LINEAGE_PARENT_ID": "thr-1"
+        "PROGRAM_LINEAGE_APP": "claude",
+        "PROGRAM_LINEAGE_ID": "parent-001",
+        "PROGRAM_LINEAGE_PARENT_APP": "codex",
+        "PROGRAM_LINEAGE_PARENT_ID": "thr-1"
       },
       "cli": {
         "no_parent": true
@@ -102,9 +102,9 @@
       "name": "env_lineage_parent_none_suppresses_ambient",
       "self_app": "borg1",
       "env": {
-        "LINEAGE_PARENT": "none",
-        "LINEAGE_APP": "claude",
-        "LINEAGE_ID": "parent-001"
+        "PROGRAM_LINEAGE_PARENT": "none",
+        "PROGRAM_LINEAGE_APP": "claude",
+        "PROGRAM_LINEAGE_ID": "parent-001"
       },
       "cli": {},
       "expected": null
@@ -113,9 +113,9 @@
       "name": "incomplete_explicit_parent_falls_back_to_ambient",
       "self_app": "borg1",
       "env": {
-        "LINEAGE_PARENT_APP": "codex",
-        "LINEAGE_APP": "claude",
-        "LINEAGE_ID": "parent-001"
+        "PROGRAM_LINEAGE_PARENT_APP": "codex",
+        "PROGRAM_LINEAGE_APP": "claude",
+        "PROGRAM_LINEAGE_ID": "parent-001"
       },
       "cli": {},
       "expected": {
@@ -126,16 +126,16 @@
     }
   ],
   "scrub_case": {
-    "description": "Child scrubbing all LINEAGE_* vars before exporting ephemeral self (no stale log/parent/notify leak)",
+    "description": "Child scrubbing all PROGRAM_LINEAGE_* vars before exporting ephemeral self (no stale log/parent/notify leak)",
     "inherited_env": {
       "PATH": "/usr/bin:/bin",
-      "LINEAGE_APP": "claude",
-      "LINEAGE_ID": "parent-001",
-      "LINEAGE_LOG": "/home/alice/.claude/parent-001.jsonl",
-      "LINEAGE_PARENT_APP": "grandparent",
-      "LINEAGE_PARENT_ID": "gp-000",
-      "LINEAGE_PARENT": "none",
-      "LINEAGE_NOTIFY_DIR": "/tmp/old-notify"
+      "PROGRAM_LINEAGE_APP": "claude",
+      "PROGRAM_LINEAGE_ID": "parent-001",
+      "PROGRAM_LINEAGE_LOG": "/home/alice/.claude/parent-001.jsonl",
+      "PROGRAM_LINEAGE_PARENT_APP": "grandparent",
+      "PROGRAM_LINEAGE_PARENT_ID": "gp-000",
+      "PROGRAM_LINEAGE_PARENT": "none",
+      "PROGRAM_LINEAGE_NOTIFY_DIR": "/tmp/old-notify"
     },
     "child_self": {
       "app": "borg1",
@@ -146,10 +146,10 @@
     "child_notify_dir": null,
     "expected_env": {
       "PATH": "/usr/bin:/bin",
-      "LINEAGE_APP": "borg1",
-      "LINEAGE_ID": "child-002",
-      "LINEAGE_HOST": "devbox-1",
-      "LINEAGE_CWD": "/home/alice/projects/api-wt"
+      "PROGRAM_LINEAGE_APP": "borg1",
+      "PROGRAM_LINEAGE_ID": "child-002",
+      "PROGRAM_LINEAGE_HOST": "devbox-1",
+      "PROGRAM_LINEAGE_CWD": "/home/alice/projects/api-wt"
     }
   }
 }

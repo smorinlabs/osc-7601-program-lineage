@@ -1,4 +1,4 @@
-//! Process handoff: `LINEAGE_*` / `LINEAGE_PARENT_*` environment variables,
+//! Process handoff: `PROGRAM_LINEAGE_*` / `PROGRAM_LINEAGE_PARENT_*` environment variables,
 //! recommended CLI flag resolution, strict precedence, and scrub-all child
 //! environment construction (`SPEC.md` §10).
 
@@ -7,28 +7,28 @@ use std::collections::BTreeMap;
 use crate::{ParentRef, REL_SPAWN, SessionRef, ValidationError};
 
 // Ambient self environment variables.
-pub const ENV_APP: &str = "LINEAGE_APP";
-pub const ENV_ID: &str = "LINEAGE_ID";
-pub const ENV_HOST: &str = "LINEAGE_HOST";
-pub const ENV_MACHINE: &str = "LINEAGE_MACHINE";
-pub const ENV_CWD: &str = "LINEAGE_CWD";
-pub const ENV_LOG: &str = "LINEAGE_LOG";
-pub const ENV_AT: &str = "LINEAGE_AT";
-pub const ENV_NOTIFY_DIR: &str = "LINEAGE_NOTIFY_DIR";
+pub const ENV_APP: &str = "PROGRAM_LINEAGE_APP";
+pub const ENV_ID: &str = "PROGRAM_LINEAGE_ID";
+pub const ENV_HOST: &str = "PROGRAM_LINEAGE_HOST";
+pub const ENV_MACHINE: &str = "PROGRAM_LINEAGE_MACHINE";
+pub const ENV_CWD: &str = "PROGRAM_LINEAGE_CWD";
+pub const ENV_LOG: &str = "PROGRAM_LINEAGE_LOG";
+pub const ENV_AT: &str = "PROGRAM_LINEAGE_AT";
+pub const ENV_NOTIFY_DIR: &str = "PROGRAM_LINEAGE_NOTIFY_DIR";
 
 // Explicit launch-time parent override variables.
-pub const ENV_PARENT: &str = "LINEAGE_PARENT";
-pub const ENV_PARENT_APP: &str = "LINEAGE_PARENT_APP";
-pub const ENV_PARENT_ID: &str = "LINEAGE_PARENT_ID";
-pub const ENV_PARENT_REL: &str = "LINEAGE_PARENT_REL";
-pub const ENV_PARENT_AT: &str = "LINEAGE_PARENT_AT";
-pub const ENV_PARENT_HOST: &str = "LINEAGE_PARENT_HOST";
-pub const ENV_PARENT_MACHINE: &str = "LINEAGE_PARENT_MACHINE";
-pub const ENV_PARENT_CWD: &str = "LINEAGE_PARENT_CWD";
-pub const ENV_PARENT_LOG: &str = "LINEAGE_PARENT_LOG";
+pub const ENV_PARENT: &str = "PROGRAM_LINEAGE_PARENT";
+pub const ENV_PARENT_APP: &str = "PROGRAM_LINEAGE_PARENT_APP";
+pub const ENV_PARENT_ID: &str = "PROGRAM_LINEAGE_PARENT_ID";
+pub const ENV_PARENT_REL: &str = "PROGRAM_LINEAGE_PARENT_REL";
+pub const ENV_PARENT_AT: &str = "PROGRAM_LINEAGE_PARENT_AT";
+pub const ENV_PARENT_HOST: &str = "PROGRAM_LINEAGE_PARENT_HOST";
+pub const ENV_PARENT_MACHINE: &str = "PROGRAM_LINEAGE_PARENT_MACHINE";
+pub const ENV_PARENT_CWD: &str = "PROGRAM_LINEAGE_PARENT_CWD";
+pub const ENV_PARENT_LOG: &str = "PROGRAM_LINEAGE_PARENT_LOG";
 
 /// Prefix shared by every variable scrubbed before launching child processes.
-pub const LINEAGE_ENV_PREFIX: &str = "LINEAGE_";
+pub const LINEAGE_ENV_PREFIX: &str = "PROGRAM_LINEAGE_";
 
 /// Recommended CLI parent override arguments (`SPEC.md` §10.3).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -55,9 +55,9 @@ pub struct CliParentArgs {
 ///
 /// 1. `--no-parent` → `Ok(None)`
 /// 2. CLI `--parent` (+ `--parent-*`)
-/// 3. `LINEAGE_PARENT=none` → `Ok(None)`
-/// 4. Explicit `LINEAGE_PARENT_APP` + `LINEAGE_PARENT_ID` (+ `LINEAGE_PARENT_*`)
-/// 5. Ambient `LINEAGE_APP` + `LINEAGE_ID` (+ `LINEAGE_*`, default `rel = "spawn"`)
+/// 3. `PROGRAM_LINEAGE_PARENT=none` → `Ok(None)`
+/// 4. Explicit `PROGRAM_LINEAGE_PARENT_APP` + `PROGRAM_LINEAGE_PARENT_ID` (+ `PROGRAM_LINEAGE_PARENT_*`)
+/// 5. Ambient `PROGRAM_LINEAGE_APP` + `PROGRAM_LINEAGE_ID` (+ `PROGRAM_LINEAGE_*`, default `rel = "spawn"`)
 /// 6. None → `Ok(None)`
 pub fn resolve_parent(
     self_app: &str,
@@ -127,15 +127,15 @@ pub fn resolve_parent(
     Ok(None)
 }
 
-/// Returns `true` if `var_name` belongs to the `LINEAGE_*` namespace and must
+/// Returns `true` if `var_name` belongs to the `PROGRAM_LINEAGE_*` namespace and must
 /// be scrubbed before spawning a subprocess.
 pub fn is_lineage_env_var(var_name: &str) -> bool {
     var_name.starts_with(LINEAGE_ENV_PREFIX)
 }
 
 /// Applies the `SPEC.md` §10.4 scrub-all invariant to `inherited`: removes all
-/// `LINEAGE_*` variables (including `LINEAGE_PARENT*` and `LINEAGE_NOTIFY_DIR`)
-/// and injects only `self_ref`'s fresh ambient `LINEAGE_*` variables (plus
+/// `PROGRAM_LINEAGE_*` variables (including `PROGRAM_LINEAGE_PARENT*` and `PROGRAM_LINEAGE_NOTIFY_DIR`)
+/// and injects only `self_ref`'s fresh ambient `PROGRAM_LINEAGE_*` variables (plus
 /// `notify_dir` when provided).
 pub fn scrub_and_build_child_env(
     inherited: &BTreeMap<String, String>,

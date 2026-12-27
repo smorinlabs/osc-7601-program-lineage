@@ -61,7 +61,7 @@ actual=$(OSC7602_TOKEN="test-token-0123456789abcdef" sh "$WRAP" emit-clear \
 expected=$(printf '\033]7602;pid=42100:time=1795820010:op=clear:mac=c20a51d8e3677b755e1b1c0e1319ff668ea00ed165442f80b05f34db75fc25d0\033\\')
 assert_eq "osc7602_vector4_clear" "$actual" "$expected"
 
-# 6. exec: scrubs inherited LINEAGE_* + OSC7602_TOKEN, writes dropbox + ledger, emits set & clear
+# 6. exec: scrubs inherited PROGRAM_LINEAGE_* + OSC7602_TOKEN, writes dropbox + ledger, emits set & clear
 NOTIFY_DIR="${TMPDIR_TEST}/notify"
 mkdir -p "$NOTIFY_DIR"
 chmod 700 "$NOTIFY_DIR"
@@ -70,19 +70,19 @@ OSC_OUT="${TMPDIR_TEST}/osc.log"
 CHILD_ENV="${TMPDIR_TEST}/child.env"
 
 OSC7602_TOKEN="test-token-0123456789abcdef" \
-LINEAGE_APP="claude" \
-LINEAGE_ID="parent-001" \
-LINEAGE_LOG="/home/alice/.claude/parent-001.jsonl" \
-LINEAGE_PARENT_APP="stale-gp" \
-LINEAGE_NOTIFY_DIR="$NOTIFY_DIR" \
+PROGRAM_LINEAGE_APP="claude" \
+PROGRAM_LINEAGE_ID="parent-001" \
+PROGRAM_LINEAGE_LOG="/home/alice/.claude/parent-001.jsonl" \
+PROGRAM_LINEAGE_PARENT_APP="stale-gp" \
+PROGRAM_LINEAGE_NOTIFY_DIR="$NOTIFY_DIR" \
 sh "$WRAP" exec \
     --app borg1 --id child-002 --host devbox-1 \
     --ledger "$LEDGER" --out "$OSC_OUT" --ts-ms 1795820005000 \
-    -- sh -c "env | grep -E '^(LINEAGE_[^=]*|OSC7602_TOKEN)=' | sort > '$CHILD_ENV'"
+    -- sh -c "env | grep -E '^(PROGRAM_LINEAGE_[^=]*|OSC7602_TOKEN)=' | sort > '$CHILD_ENV'"
 
-# Child must NOT inherit OSC7602_TOKEN, LINEAGE_LOG, LINEAGE_PARENT_APP, or LINEAGE_NOTIFY_DIR.
+# Child must NOT inherit OSC7602_TOKEN, PROGRAM_LINEAGE_LOG, PROGRAM_LINEAGE_PARENT_APP, or PROGRAM_LINEAGE_NOTIFY_DIR.
 actual_env=$(cat "$CHILD_ENV")
-expected_env=$(printf 'LINEAGE_APP=borg1\nLINEAGE_HOST=devbox-1\nLINEAGE_ID=child-002')
+expected_env=$(printf 'PROGRAM_LINEAGE_APP=borg1\nPROGRAM_LINEAGE_HOST=devbox-1\nPROGRAM_LINEAGE_ID=child-002')
 assert_eq "exec_scrub_all_and_export_self" "$actual_env" "$expected_env"
 
 # Dropbox should contain exactly one *.json file and no leftover .tmp-* files.

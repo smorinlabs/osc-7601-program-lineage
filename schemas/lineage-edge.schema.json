@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/smorinlabs/osc-7601-program-lineage/schemas/lineage-edge.schema.json",
   "title": "Program Lineage Edge",
-  "description": "Canonical parent-to-child lineage edge written to LINEAGE_NOTIFY_DIR and $XDG_STATE_HOME/program-lineage/edges.jsonl.",
+  "description": "Canonical parent-to-child lineage edge written to PROGRAM_LINEAGE_NOTIFY_DIR and $XDG_STATE_HOME/program-lineage/edges.jsonl.",
   "type": "object",
   "required": ["v", "ts_ms", "rel", "parent", "child"],
   "properties": {

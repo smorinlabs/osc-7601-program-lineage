@@ -1,6 +1,6 @@
 #!/bin/sh
 # lineage-wrap -- Zero-dependency POSIX sh helper for the Program Lineage Protocol
-# (OSC 7601 / OSC 7602, LINEAGE_* env handoff, LINEAGE_NOTIFY_DIR, and XDG edges.jsonl).
+# (OSC 7601 / OSC 7602, PROGRAM_LINEAGE_* env handoff, PROGRAM_LINEAGE_NOTIFY_DIR, and XDG edges.jsonl).
 #
 # Inspired by OSC 7577's `resume-wrap`: never passes OSC7602_TOKEN on any
 # command line; pipes the token over stdin to sha256sum / shasum / openssl.
@@ -159,8 +159,8 @@ write_edge_record() {
 }
 
 scrub_lineage_env() {
-    # Unset every LINEAGE_* variable and OSC7602_TOKEN in the current shell.
-    _vars=$(env | awk -F= '/^LINEAGE_/ {print $1}')
+    # Unset every PROGRAM_LINEAGE_* variable and OSC7602_TOKEN in the current shell.
+    _vars=$(env | awk -F= '/^PROGRAM_LINEAGE_/ {print $1}')
     for _v in $_vars; do
         unset "$_v"
     done
@@ -180,7 +180,7 @@ PARENT_APP="" ; PARENT_ID="" ; PARENT_REL="" ; PARENT_AT=""
 PARENT_HOST="" ; PARENT_MACHINE="" ; PARENT_CWD="" ; PARENT_LOG=""
 CHILD_APP="" ; CHILD_ID="" ; CHILD_HOST="" ; CHILD_MACHINE="" ; CHILD_CWD="" ; CHILD_LOG=""
 REL="" ; NO_PARENT=0
-NOTIFY_DIR="${LINEAGE_NOTIFY_DIR:-}"
+NOTIFY_DIR="${PROGRAM_LINEAGE_NOTIFY_DIR:-}"
 LEDGER_PATH=""
 PID_VAL="$$"
 TIME_VAL=""
@@ -236,27 +236,27 @@ resolve_parent_from_env() {
         [ -n "$PARENT_REL" ] || PARENT_REL="${REL:-spawn}"
         return 0
     fi
-    if [ "${LINEAGE_PARENT:-}" = "none" ]; then
+    if [ "${PROGRAM_LINEAGE_PARENT:-}" = "none" ]; then
         return 0
     fi
-    if [ -n "${LINEAGE_PARENT_APP:-}" ] && [ -n "${LINEAGE_PARENT_ID:-}" ]; then
-        PARENT_APP=$LINEAGE_PARENT_APP
-        PARENT_ID=$LINEAGE_PARENT_ID
-        PARENT_REL=${LINEAGE_PARENT_REL:-spawn}
-        PARENT_AT=${LINEAGE_PARENT_AT:-}
-        PARENT_HOST=${LINEAGE_PARENT_HOST:-}
-        PARENT_MACHINE=${LINEAGE_PARENT_MACHINE:-}
-        PARENT_CWD=${LINEAGE_PARENT_CWD:-}
-        PARENT_LOG=${LINEAGE_PARENT_LOG:-}
-    elif [ -n "${LINEAGE_APP:-}" ] && [ -n "${LINEAGE_ID:-}" ]; then
-        PARENT_APP=$LINEAGE_APP
-        PARENT_ID=$LINEAGE_ID
+    if [ -n "${PROGRAM_LINEAGE_PARENT_APP:-}" ] && [ -n "${PROGRAM_LINEAGE_PARENT_ID:-}" ]; then
+        PARENT_APP=$PROGRAM_LINEAGE_PARENT_APP
+        PARENT_ID=$PROGRAM_LINEAGE_PARENT_ID
+        PARENT_REL=${PROGRAM_LINEAGE_PARENT_REL:-spawn}
+        PARENT_AT=${PROGRAM_LINEAGE_PARENT_AT:-}
+        PARENT_HOST=${PROGRAM_LINEAGE_PARENT_HOST:-}
+        PARENT_MACHINE=${PROGRAM_LINEAGE_PARENT_MACHINE:-}
+        PARENT_CWD=${PROGRAM_LINEAGE_PARENT_CWD:-}
+        PARENT_LOG=${PROGRAM_LINEAGE_PARENT_LOG:-}
+    elif [ -n "${PROGRAM_LINEAGE_APP:-}" ] && [ -n "${PROGRAM_LINEAGE_ID:-}" ]; then
+        PARENT_APP=$PROGRAM_LINEAGE_APP
+        PARENT_ID=$PROGRAM_LINEAGE_ID
         PARENT_REL="spawn"
-        PARENT_AT=${LINEAGE_AT:-}
-        PARENT_HOST=${LINEAGE_HOST:-}
-        PARENT_MACHINE=${LINEAGE_MACHINE:-}
-        PARENT_CWD=${LINEAGE_CWD:-}
-        PARENT_LOG=${LINEAGE_LOG:-}
+        PARENT_AT=${PROGRAM_LINEAGE_AT:-}
+        PARENT_HOST=${PROGRAM_LINEAGE_HOST:-}
+        PARENT_MACHINE=${PROGRAM_LINEAGE_MACHINE:-}
+        PARENT_CWD=${PROGRAM_LINEAGE_CWD:-}
+        PARENT_LOG=${PROGRAM_LINEAGE_LOG:-}
     fi
 }
 
@@ -350,15 +350,15 @@ case "$CMD" in
             write_edge_record "$_edge" "$_saved_notify" "$LEDGER_PATH" "$PID_VAL" "$TS_MS"
         fi
 
-        # Scrub all inherited LINEAGE_* and OSC7602_TOKEN before invoking child.
+        # Scrub all inherited PROGRAM_LINEAGE_* and OSC7602_TOKEN before invoking child.
         scrub_lineage_env
-        export LINEAGE_APP="$APP"
-        export LINEAGE_ID="$ID"
-        [ -n "$HOST" ]    && export LINEAGE_HOST="$HOST"
-        [ -n "$MACHINE" ] && export LINEAGE_MACHINE="$MACHINE"
-        [ -n "$CWD" ]     && export LINEAGE_CWD="$CWD"
-        [ -n "$LOG" ]     && export LINEAGE_LOG="$LOG"
-        [ -n "$AT" ]      && export LINEAGE_AT="$AT"
+        export PROGRAM_LINEAGE_APP="$APP"
+        export PROGRAM_LINEAGE_ID="$ID"
+        [ -n "$HOST" ]    && export PROGRAM_LINEAGE_HOST="$HOST"
+        [ -n "$MACHINE" ] && export PROGRAM_LINEAGE_MACHINE="$MACHINE"
+        [ -n "$CWD" ]     && export PROGRAM_LINEAGE_CWD="$CWD"
+        [ -n "$LOG" ]     && export PROGRAM_LINEAGE_LOG="$LOG"
+        [ -n "$AT" ]      && export PROGRAM_LINEAGE_AT="$AT"
 
         set +e
         "$@"
