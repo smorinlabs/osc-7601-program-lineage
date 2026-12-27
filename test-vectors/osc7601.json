@@ -27,12 +27,12 @@
     },
     {
       "name": "set_minimal_bel_terminator",
-      "wire": "\u001b]7601;op=set:app=claude:id=parent-001\u0007",
+      "wire": "\u001b]7601;op=set:app=claude-code:id=parent-001\u0007",
       "kind": "set",
-      "canonical_wire": "\u001b]7601;op=set:app=claude:id=parent-001\u001b\\",
+      "canonical_wire": "\u001b]7601;op=set:app=claude-code:id=parent-001\u001b\\",
       "expected": {
         "session": {
-          "app": "claude",
+          "app": "claude-code",
           "id": "parent-001"
         },
         "parent": null
@@ -40,9 +40,9 @@
     },
     {
       "name": "set_cross_agent_spinoff_full_locators",
-      "wire": "\u001b]7601;op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbox-1:machine=8f2c1b0a9d4e7f6a:cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:log=L2hvbWUvYWxpY2UvLmJvcmcxL3Nlc3Npb25zLzAxOWEwMDAwLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMi5qc29ubA==:parent_app=claude:parent_id=parent-001:rel=spinoff:parent_at=msg_42:parent_host=devbox-1:parent_machine=8f2c1b0a9d4e7f6a:parent_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp:parent_log=L2hvbWUvYWxpY2UvLmNsYXVkZS9wcm9qZWN0cy9hcGkvcGFyZW50LTAwMS5qc29ubA==\u001b\\",
+      "wire": "\u001b]7601;op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbox-1:machine=8f2c1b0a9d4e7f6a:cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:log=L2hvbWUvYWxpY2UvLmJvcmcxL3Nlc3Npb25zLzAxOWEwMDAwLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMi5qc29ubA==:parent_app=claude-code:parent_id=parent-001:rel=spinoff:parent_at=msg_42:parent_host=devbox-1:parent_machine=8f2c1b0a9d4e7f6a:parent_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp:parent_log=L2hvbWUvYWxpY2UvLmNsYXVkZS9wcm9qZWN0cy9hcGkvcGFyZW50LTAwMS5qc29ubA==\u001b\\",
       "kind": "set",
-      "canonical_wire": "\u001b]7601;op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbox-1:machine=8f2c1b0a9d4e7f6a:cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:log=L2hvbWUvYWxpY2UvLmJvcmcxL3Nlc3Npb25zLzAxOWEwMDAwLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMi5qc29ubA==:parent_app=claude:parent_id=parent-001:rel=spinoff:parent_at=msg_42:parent_host=devbox-1:parent_machine=8f2c1b0a9d4e7f6a:parent_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp:parent_log=L2hvbWUvYWxpY2UvLmNsYXVkZS9wcm9qZWN0cy9hcGkvcGFyZW50LTAwMS5qc29ubA==\u001b\\",
+      "canonical_wire": "\u001b]7601;op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbox-1:machine=8f2c1b0a9d4e7f6a:cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:log=L2hvbWUvYWxpY2UvLmJvcmcxL3Nlc3Npb25zLzAxOWEwMDAwLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMi5qc29ubA==:parent_app=claude-code:parent_id=parent-001:rel=spinoff:parent_at=msg_42:parent_host=devbox-1:parent_machine=8f2c1b0a9d4e7f6a:parent_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp:parent_log=L2hvbWUvYWxpY2UvLmNsYXVkZS9wcm9qZWN0cy9hcGkvcGFyZW50LTAwMS5qc29ubA==\u001b\\",
       "expected": {
         "session": {
           "app": "borg1",
@@ -54,7 +54,7 @@
         },
         "parent": {
           "rel": "spinoff",
-          "app": "claude",
+          "app": "claude-code",
           "id": "parent-001",
           "at": "msg_42",
           "host": "devbox-1",
@@ -116,13 +116,13 @@
     },
     {
       "name": "spawn_without_child_id",
-      "wire": "\u001b]7601;op=spawn:app=borg1:id=s1:child_app=claude:rel=spinoff:child_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp\u001b\\",
+      "wire": "\u001b]7601;op=spawn:app=borg1:id=s1:child_app=claude-code:rel=spinoff:child_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp\u001b\\",
       "kind": "spawn",
-      "canonical_wire": "\u001b]7601;op=spawn:app=borg1:id=s1:child_app=claude:rel=spinoff:child_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp\u001b\\",
+      "canonical_wire": "\u001b]7601;op=spawn:app=borg1:id=s1:child_app=claude-code:rel=spinoff:child_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp\u001b\\",
       "expected": {
         "parent_app": "borg1",
         "parent_id": "s1",
-        "child_app": "claude",
+        "child_app": "claude-code",
         "child_id": null,
         "rel": "spinoff",
         "child_cwd": "/home/alice/projects/api"
@@ -167,7 +167,7 @@
     },
     {
       "name": "partial_parent_missing_rel",
-      "wire": "\u001b]7601;op=set:app=borg1:id=s2:parent_app=claude:parent_id=s1\u001b\\",
+      "wire": "\u001b]7601;op=set:app=borg1:id=s2:parent_app=claude-code:parent_id=s1\u001b\\",
       "reason": "parent block requires parent_app, parent_id, and rel together"
     },
     {
@@ -182,7 +182,7 @@
     },
     {
       "name": "duplicate_key",
-      "wire": "\u001b]7601;op=set:app=borg1:app=claude:id=s1\u001b\\",
+      "wire": "\u001b]7601;op=set:app=borg1:app=claude-code:id=s1\u001b\\",
       "reason": "duplicate keys must be rejected"
     },
     {
@@ -192,7 +192,7 @@
     },
     {
       "name": "invalid_rel_uppercase",
-      "wire": "\u001b]7601;op=set:app=borg1:id=s2:parent_app=claude:parent_id=s1:rel=Fork\u001b\\",
+      "wire": "\u001b]7601;op=set:app=borg1:id=s2:parent_app=claude-code:parent_id=s1:rel=Fork\u001b\\",
       "reason": "rel must be lowercase [a-z][a-z0-9_-]{0,31}"
     },
     {

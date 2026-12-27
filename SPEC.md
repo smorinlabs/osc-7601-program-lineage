@@ -55,7 +55,7 @@ Every layer in this specification uses the same **Session Reference** and **Rela
 
 | Field | Required | Grammar / Format | Meaning |
 |---|---|---|---|
-| `app` | Yes | `[A-Za-z0-9_.+-]{1,32}` | Stable program identifier (same grammar as OSC 7501 `app`, e.g. `borg1`, `claude`, `codex`, `nvim`) |
+| `app` | Yes | `[A-Za-z0-9_.+-]{1,32}` | Stable program identifier (same grammar as OSC 7501 `app`, e.g. `borg1`, `claude-code`, `codex`, `nvim`) |
 | `id` | Yes | `[A-Za-z0-9_.+-]{1,128}` | Program-native session identifier (e.g. UUIDv7, UUIDv4, ULID, `ses_...`) |
 | `rel` | On edges | `[a-z][a-z0-9_-]{0,31}` | Relationship from parent to child (standard values below; unknown valid tokens **MUST** be preserved) |
 | `at` | Optional | `[A-Za-z0-9_.+-]{1,128}` | Opaque checkpoint, sequence number, or message/turn ID in the parent where the branch or spawn occurred (e.g. `42`, `msg_019a`) |
@@ -322,7 +322,7 @@ All JSON schemas are published under [`schemas/`](schemas/) (JSON Schema Draft 2
   "ts_ms": 1795820001000,
   "rel": "spinoff",
   "parent": {
-    "app": "claude",
+    "app": "claude-code",
     "id": "parent-001",
     "at": "msg_42",
     "host": "devbox-1",
@@ -376,7 +376,7 @@ Recommended additive field in a child session's log header (or metadata record):
   "machine": "8f2c1b0a9d4e7f6a",
   "parent": {
     "rel": "spinoff",
-    "app": "claude",
+    "app": "claude-code",
     "id": "parent-001",
     "at": "msg_42",
     "host": "devbox-1",
@@ -430,7 +430,7 @@ ESC ] 7601 ; op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbo
 Parent is Claude Code (`parent-001` at `msg_42`, `/home/alice/projects/api`); child is `borg1` in a new worktree (`/home/alice/projects/api-wt-auth`):
 
 ```text
-ESC ] 7601 ; op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbox-1:cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:log=L2hvbWUvYWxpY2UvLmJvcmcxL3Nlc3Npb25zLzAxOWEwMDAwLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMi5qc29ubA==:parent_app=claude:parent_id=parent-001:rel=spinoff:parent_at=msg_42:parent_host=devbox-1:parent_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp:parent_log=L2hvbWUvYWxpY2UvLmNsYXVkZS9wcm9qZWN0cy9hcGkvcGFyZW50LTAwMS5qc29ubA== ESC \
+ESC ] 7601 ; op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbox-1:cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:log=L2hvbWUvYWxpY2UvLmJvcmcxL3Nlc3Npb25zLzAxOWEwMDAwLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMi5qc29ubA==:parent_app=claude-code:parent_id=parent-001:rel=spinoff:parent_at=msg_42:parent_host=devbox-1:parent_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp:parent_log=L2hvbWUvYWxpY2UvLmNsYXVkZS9wcm9qZWN0cy9hcGkvcGFyZW50LTAwMS5qc29ubA== ESC \
 ```
 
 ### 15.3 Parent Announcing an Outgoing Spawn (`op=spawn`)

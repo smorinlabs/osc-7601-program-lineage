@@ -20,7 +20,7 @@
 //! let child = SessionRef::new("borg1", "019a0000-0000-7000-8000-000000000002")
 //!     .with_host("devbox-1")
 //!     .with_cwd("/home/alice/projects/api-wt-auth");
-//! let parent = ParentRef::new(REL_SPINOFF, SessionRef::new("claude", "parent-001"))
+//! let parent = ParentRef::new(REL_SPINOFF, SessionRef::new("claude-code", "parent-001"))
 //!     .with_at("msg_42");
 //!
 //! let mut out = Vec::new();

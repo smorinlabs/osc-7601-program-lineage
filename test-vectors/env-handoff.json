@@ -13,7 +13,7 @@
       "name": "ambient_self_inherited_as_spawn",
       "self_app": "borg1",
       "env": {
-        "PROGRAM_LINEAGE_APP": "claude",
+        "PROGRAM_LINEAGE_APP": "claude-code",
         "PROGRAM_LINEAGE_ID": "parent-001",
         "PROGRAM_LINEAGE_HOST": "devbox-1",
         "PROGRAM_LINEAGE_CWD": "/home/alice/projects/api",
@@ -23,7 +23,7 @@
       "cli": {},
       "expected": {
         "rel": "spawn",
-        "app": "claude",
+        "app": "claude-code",
         "id": "parent-001",
         "at": "msg_42",
         "host": "devbox-1",
@@ -37,7 +37,7 @@
       "env": {
         "PROGRAM_LINEAGE_APP": "bash",
         "PROGRAM_LINEAGE_ID": "ambient-shell",
-        "PROGRAM_LINEAGE_PARENT_APP": "claude",
+        "PROGRAM_LINEAGE_PARENT_APP": "claude-code",
         "PROGRAM_LINEAGE_PARENT_ID": "parent-001",
         "PROGRAM_LINEAGE_PARENT_REL": "spinoff",
         "PROGRAM_LINEAGE_PARENT_CWD": "/home/alice/projects/api"
@@ -45,7 +45,7 @@
       "cli": {},
       "expected": {
         "rel": "spinoff",
-        "app": "claude",
+        "app": "claude-code",
         "id": "parent-001",
         "cwd": "/home/alice/projects/api"
       }
@@ -55,7 +55,7 @@
       "self_app": "borg1",
       "env": {
         "PROGRAM_LINEAGE_PARENT": "none",
-        "PROGRAM_LINEAGE_APP": "claude",
+        "PROGRAM_LINEAGE_APP": "claude-code",
         "PROGRAM_LINEAGE_ID": "parent-001"
       },
       "cli": {
@@ -88,7 +88,7 @@
       "name": "cli_no_parent_suppresses_all",
       "self_app": "borg1",
       "env": {
-        "PROGRAM_LINEAGE_APP": "claude",
+        "PROGRAM_LINEAGE_APP": "claude-code",
         "PROGRAM_LINEAGE_ID": "parent-001",
         "PROGRAM_LINEAGE_PARENT_APP": "codex",
         "PROGRAM_LINEAGE_PARENT_ID": "thr-1"
@@ -103,7 +103,7 @@
       "self_app": "borg1",
       "env": {
         "PROGRAM_LINEAGE_PARENT": "none",
-        "PROGRAM_LINEAGE_APP": "claude",
+        "PROGRAM_LINEAGE_APP": "claude-code",
         "PROGRAM_LINEAGE_ID": "parent-001"
       },
       "cli": {},
@@ -114,13 +114,13 @@
       "self_app": "borg1",
       "env": {
         "PROGRAM_LINEAGE_PARENT_APP": "codex",
-        "PROGRAM_LINEAGE_APP": "claude",
+        "PROGRAM_LINEAGE_APP": "claude-code",
         "PROGRAM_LINEAGE_ID": "parent-001"
       },
       "cli": {},
       "expected": {
         "rel": "spawn",
-        "app": "claude",
+        "app": "claude-code",
         "id": "parent-001"
       }
     }
@@ -129,7 +129,7 @@
     "description": "Child scrubbing all PROGRAM_LINEAGE_* vars before exporting ephemeral self (no stale log/parent/notify leak)",
     "inherited_env": {
       "PATH": "/usr/bin:/bin",
-      "PROGRAM_LINEAGE_APP": "claude",
+      "PROGRAM_LINEAGE_APP": "claude-code",
       "PROGRAM_LINEAGE_ID": "parent-001",
       "PROGRAM_LINEAGE_LOG": "/home/alice/.claude/parent-001.jsonl",
       "PROGRAM_LINEAGE_PARENT_APP": "grandparent",

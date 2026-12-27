@@ -39,11 +39,11 @@ actual=$(OSC7602_TOKEN="test-token-0123456789abcdef" sh "$WRAP" emit-set \
     --host devbox-1 \
     --cwd /home/alice/projects/api-wt-auth \
     --log /home/alice/.borg1/sessions/019a0000-0000-7000-8000-000000000002.jsonl \
-    --parent-app claude --parent-id parent-001 --parent-rel spinoff --parent-at msg_42 \
+    --parent-app claude-code --parent-id parent-001 --parent-rel spinoff --parent-at msg_42 \
     --parent-host devbox-1 \
     --parent-cwd /home/alice/projects/api \
     --parent-log /home/alice/.claude/projects/api/parent-001.jsonl)
-expected=$(printf '\033]7602;pid=42100:time=1795820001:op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbox-1:cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:log=L2hvbWUvYWxpY2UvLmJvcmcxL3Nlc3Npb25zLzAxOWEwMDAwLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMi5qc29ubA==:parent_app=claude:parent_id=parent-001:rel=spinoff:parent_at=msg_42:parent_host=devbox-1:parent_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp:parent_log=L2hvbWUvYWxpY2UvLmNsYXVkZS9wcm9qZWN0cy9hcGkvcGFyZW50LTAwMS5qc29ubA==:mac=f0e2c7c0e4a810eba30fbf0e00419bc6aa8fa7c0495de92553802cc3c71664b8\033\\')
+expected=$(printf '\033]7602;pid=42100:time=1795820001:op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbox-1:cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:log=L2hvbWUvYWxpY2UvLmJvcmcxL3Nlc3Npb25zLzAxOWEwMDAwLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMi5qc29ubA==:parent_app=claude-code:parent_id=parent-001:rel=spinoff:parent_at=msg_42:parent_host=devbox-1:parent_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp:parent_log=L2hvbWUvYWxpY2UvLmNsYXVkZS9wcm9qZWN0cy9hcGkvcGFyZW50LTAwMS5qc29ubA==:mac=399c1d533104fb90036e2dcfe8a999054862423115a5f9f716f8b76fd16ba989\033\\')
 assert_eq "osc7602_vector2_set_with_parent" "$actual" "$expected"
 
 # 4. Official OSC 7602 Vector 3 (spawn_child)
@@ -70,7 +70,7 @@ OSC_OUT="${TMPDIR_TEST}/osc.log"
 CHILD_ENV="${TMPDIR_TEST}/child.env"
 
 OSC7602_TOKEN="test-token-0123456789abcdef" \
-PROGRAM_LINEAGE_APP="claude" \
+PROGRAM_LINEAGE_APP="claude-code" \
 PROGRAM_LINEAGE_ID="parent-001" \
 PROGRAM_LINEAGE_LOG="/home/alice/.claude/parent-001.jsonl" \
 PROGRAM_LINEAGE_PARENT_APP="stale-gp" \
@@ -91,10 +91,10 @@ assert_eq "exec_notify_file_created" "$notify_count" "1"
 tmp_count=$(find "$NOTIFY_DIR" -maxdepth 1 -name '.tmp-*' | wc -l | tr -d ' ')
 assert_eq "exec_no_tmp_leftover" "$tmp_count" "0"
 
-# Ledger should contain valid JSON referencing parent claude:parent-001 -> child borg1:child-002.
+# Ledger should contain valid JSON referencing parent claude-code:parent-001 -> child borg1:child-002.
 ledger_line=$(cat "$LEDGER")
 case "$ledger_line" in
-    *'"v":1'*'"rel":"spawn"'*'"app":"claude"'*'"id":"parent-001"'*'"app":"borg1"'*'"id":"child-002"'*)
+    *'"v":1'*'"rel":"spawn"'*'"app":"claude-code"'*'"id":"parent-001"'*'"app":"borg1"'*'"id":"child-002"'*)
         printf 'PASS [exec_ledger_edge_recorded]\n'
         ;;
     *)
@@ -106,7 +106,7 @@ esac
 # OSC output should contain authenticated 7602 set and clear sequences.
 osc_content=$(cat "$OSC_OUT")
 case "$osc_content" in
-    *']7602;'*'op=set:app=borg1:id=child-002'*':parent_app=claude:parent_id=parent-001:rel=spawn'*'op=clear'*)
+    *']7602;'*'op=set:app=borg1:id=child-002'*':parent_app=claude-code:parent_id=parent-001:rel=spawn'*'op=clear'*)
         printf 'PASS [exec_osc7602_emitted]\n'
         ;;
     *)

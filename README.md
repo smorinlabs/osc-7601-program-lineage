@@ -33,7 +33,7 @@ Everything in this repository shares a single cross-agent **Session Reference** 
 Declare this pane's session and its parent (after a cross-agent spinoff):
 
 ```text
-ESC ] 7601 ; op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbox-1:cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:parent_app=claude:parent_id=parent-001:rel=spinoff:parent_at=msg_42 ESC \
+ESC ] 7601 ; op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbox-1:cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:parent_app=claude-code:parent_id=parent-001:rel=spinoff:parent_at=msg_42 ESC \
 ```
 
 Announce an outgoing child spawn from a parent pane (works even if the child does not emit `OSC 7601` yet):
@@ -52,7 +52,7 @@ ESC ] 7601 ; op=clear ESC \
 
 ```sh
 # Running parent exports its own identity to tools/hooks:
-export PROGRAM_LINEAGE_APP=claude
+export PROGRAM_LINEAGE_APP=claude-code
 export PROGRAM_LINEAGE_ID=parent-001
 export PROGRAM_LINEAGE_HOST=devbox-1
 export PROGRAM_LINEAGE_CWD=/home/alice/projects/api
@@ -60,7 +60,7 @@ export PROGRAM_LINEAGE_LOG=/home/alice/.claude/projects/api/parent-001.jsonl
 
 # A direct subprocess child inherits PROGRAM_LINEAGE_* as its parent (rel=spawn),
 # or a cross-tab launcher passes explicit CLI flags:
-borg1 --parent claude:parent-001 --parent-rel spinoff --parent-at msg_42 \
+borg1 --parent claude-code:parent-001 --parent-rel spinoff --parent-at msg_42 \
       --parent-cwd /home/alice/projects/api --session-id 019a0000-0000-7000-8000-000000000002
 ```
 
@@ -72,7 +72,7 @@ borg1 --parent claude:parent-001 --parent-rel spinoff --parent-at msg_42 \
   "ts_ms": 1795820001000,
   "rel": "spinoff",
   "parent": {
-    "app": "claude",
+    "app": "claude-code",
     "id": "parent-001",
     "at": "msg_42",
     "host": "devbox-1",

@@ -9,7 +9,7 @@
         "ts_ms": 1795820000000,
         "rel": "spawn",
         "parent": {
-          "app": "claude",
+          "app": "claude-code",
           "id": "parent-001"
         },
         "child": {
@@ -25,7 +25,7 @@
         "ts_ms": 1795820001000,
         "rel": "spinoff",
         "parent": {
-          "app": "claude",
+          "app": "claude-code",
           "id": "parent-001",
           "at": "msg_42",
           "host": "devbox-1",
@@ -51,7 +51,7 @@
         "v": 2,
         "ts_ms": 1795820000000,
         "rel": "spawn",
-        "parent": { "app": "claude", "id": "p1" },
+        "parent": { "app": "claude-code", "id": "p1" },
         "child": { "app": "borg1", "id": "c1" }
       }
     },
@@ -61,7 +61,7 @@
         "v": 1,
         "ts_ms": 0,
         "rel": "spawn",
-        "parent": { "app": "claude", "id": "p1" },
+        "parent": { "app": "claude-code", "id": "p1" },
         "child": { "app": "borg1", "id": "c1" }
       }
     },
@@ -71,7 +71,7 @@
         "v": 1,
         "ts_ms": 1795820000000,
         "rel": "Spawn",
-        "parent": { "app": "claude", "id": "p1" },
+        "parent": { "app": "claude-code", "id": "p1" },
         "child": { "app": "borg1", "id": "c1" }
       }
     },
@@ -81,7 +81,7 @@
         "v": 1,
         "ts_ms": 1795820000000,
         "rel": "spawn",
-        "parent": { "app": "claude", "id": "p1", "cwd": "/tmp/bad\npath" },
+        "parent": { "app": "claude-code", "id": "p1", "cwd": "/tmp/bad\npath" },
         "child": { "app": "borg1", "id": "c1" }
       }
     },
@@ -91,7 +91,7 @@
         "v": 1,
         "ts_ms": 1795820000000,
         "rel": "spawn",
-        "parent": { "app": "claude", "id": "p1" },
+        "parent": { "app": "claude-code", "id": "p1" },
         "child": { "app": "borg1" }
       }
     }
@@ -117,7 +117,7 @@
       "machine": "8f2c1b0a9d4e7f6a",
       "parent": {
         "rel": "spinoff",
-        "app": "claude",
+        "app": "claude-code",
         "id": "parent-001",
         "at": "msg_42",
         "host": "devbox-1",

@@ -312,7 +312,7 @@ fn lineage_edge_vectors_dropbox_and_ledger() {
     let wrong_parent = LineageEdge::new(
         1795820002000,
         "spawn",
-        SessionRef::new("claude", "other-parent"),
+        SessionRef::new("claude-code", "other-parent"),
         SessionRef::new("borg1", "child-x"),
     );
     write_notify_edge(&notify_dir, &wrong_parent).unwrap();
@@ -331,8 +331,13 @@ fn lineage_edge_vectors_dropbox_and_ledger() {
         std::os::unix::fs::symlink(&outside, notify_dir.join("symlink.json")).unwrap();
     }
 
-    let drained =
-        drain_notify_dir(&notify_dir, "claude", "parent-001", DEFAULT_MAX_DRAIN_EDGES).unwrap();
+    let drained = drain_notify_dir(
+        &notify_dir,
+        "claude-code",
+        "parent-001",
+        DEFAULT_MAX_DRAIN_EDGES,
+    )
+    .unwrap();
     assert_eq!(drained, vec![good_edge.clone()]);
     assert!(notify_dir.join(".tmp-inflight").exists());
     assert!(!notify_dir.join("oversized.json").exists());
@@ -359,7 +364,7 @@ fn emitters_dedup_and_auto_upgrade() {
     assert!(!em.emit_set(&payload, &mut out).unwrap()); // deduplicated
     assert!(
         em.emit_spawn(
-            &SpawnPayload::new("borg1", "s1", "claude", "spinoff").with_child_id("s2"),
+            &SpawnPayload::new("borg1", "s1", "claude-code", "spinoff").with_child_id("s2"),
             &mut out
         )
         .unwrap()
@@ -368,7 +373,7 @@ fn emitters_dedup_and_auto_upgrade() {
     let wire = String::from_utf8(out).unwrap();
     assert!(wire.contains("\x1b]7601;op=set:app=borg1:id=s1\x1b\\"));
     assert!(wire.contains(
-        "\x1b]7601;op=spawn:app=borg1:id=s1:child_app=claude:child_id=s2:rel=spinoff\x1b\\"
+        "\x1b]7601;op=spawn:app=borg1:id=s1:child_app=claude-code:child_id=s2:rel=spinoff\x1b\\"
     ));
     assert!(wire.ends_with("\x1b]7601;op=clear\x1b\\"));
 
