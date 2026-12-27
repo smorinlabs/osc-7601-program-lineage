@@ -264,6 +264,11 @@ fn env_handoff_and_scrub_vectors() {
             case["expected_ancestors"].as_str(),
             "case {name} ancestors"
         );
+        assert_eq!(
+            actual.notify_dir.as_deref(),
+            case.get("expected_notify_dir").and_then(Value::as_str),
+            "case {name} notify_dir"
+        );
         if self_id.is_none() {
             let parent = resolve_parent(self_app, &env, &cli).unwrap();
             assert_eq!(parent, expected, "case {name} resolve_parent");
@@ -366,6 +371,15 @@ fn lineage_edge_vectors_dropbox_and_ledger() {
     );
     write_notify_edge(&notify_dir, &wrong_parent).unwrap();
 
+    // The same session under another app name is accepted.
+    let renamed_parent = LineageEdge::new(
+        1795820003000,
+        "spawn",
+        SessionRef::new("claude", "parent-001"),
+        SessionRef::new("borg1", "child-y"),
+    );
+    write_notify_edge(&notify_dir, &renamed_parent).unwrap();
+
     // Dotfile (in-flight tmp) must be ignored and left untouched.
     fs::write(notify_dir.join(".tmp-inflight"), b"{}").unwrap();
 
@@ -380,14 +394,8 @@ fn lineage_edge_vectors_dropbox_and_ledger() {
         std::os::unix::fs::symlink(&outside, notify_dir.join("symlink.json")).unwrap();
     }
 
-    let drained = drain_notify_dir(
-        &notify_dir,
-        "claude-code",
-        "parent-001",
-        DEFAULT_MAX_DRAIN_EDGES,
-    )
-    .unwrap();
-    assert_eq!(drained, vec![good_edge.clone()]);
+    let drained = drain_notify_dir(&notify_dir, "parent-001", DEFAULT_MAX_DRAIN_EDGES).unwrap();
+    assert_eq!(drained, vec![good_edge.clone(), renamed_parent]);
     assert!(notify_dir.join(".tmp-inflight").exists());
     assert!(!notify_dir.join("oversized.json").exists());
 

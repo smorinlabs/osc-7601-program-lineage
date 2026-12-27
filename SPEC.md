@@ -296,7 +296,7 @@ At session startup, resolve parent provenance in strict descending precedence:
 4. **Current session:** the session found by Section 10.5, with default `rel = "spawn"`. If Section 10.5 finds several sessions in an unknown order, no parent is recorded.
 5. **None:** Root session.
 
-Inherited values that do not match the grammar in Section 3 **MUST** be treated as unset. A session **MUST NOT** record itself as its own parent, for example when it is resumed from inside itself. An explicit parent that names the session itself is ignored, as if it had not been given.
+Inherited values that do not match the grammar in Section 3 **MUST** be treated as unset. A session **MUST NOT** record itself as its own parent, for example when it is resumed from inside itself. An explicit parent that names the session itself is ignored, as if it had not been given. If the declared session (Section 10.5) is the session itself and there is no undeclared session, no parent is recorded. An entry of an inherited `PROGRAM_LINEAGE_ANCESTORS` never becomes the parent.
 
 **Scrub-all invariant:** Before spawning *any* subprocess (shell tool, hook, plugin, child process), a program **that has its own session** **MUST**, after resolving its parent and ancestors:
 
@@ -404,16 +404,16 @@ This specification standardizes **one canonical JSON edge record** delivered thr
 3. **Layer 3 — Atomic file dropbox (`PROGRAM_LINEAGE_NOTIFY_DIR`) + XDG edge ledger fallback:**
    - **Live parent dropbox (`PROGRAM_LINEAGE_NOTIFY_DIR`):**
      - A live parent session creates a private directory (mode `0700`) scoped to that session or tool invocation and exports its absolute path as `PROGRAM_LINEAGE_NOTIFY_DIR`.
-     - When a child session starts up and observes `PROGRAM_LINEAGE_NOTIFY_DIR`, it atomically writes one JSON edge file (`<unique-id>.json`, mode `0600`, written to a temporary sibling file `.tmp-<unique-id>` and `rename(2)`d into place) into `PROGRAM_LINEAGE_NOTIFY_DIR`.
+     - An inherited dropbox belongs to the declared session (Section 10.5) or, if there is none, to the explicitly given parent. When a child session starts up and its parent owns the dropbox, it atomically writes one JSON edge file (`<unique-id>.json`, mode `0600`, written to a temporary sibling file `.tmp-<unique-id>` and `rename(2)`d into place) into `PROGRAM_LINEAGE_NOTIFY_DIR`.
      - The parent drains `PROGRAM_LINEAGE_NOTIFY_DIR` (on tool completion, periodic watch, and shutdown), validates each file, appends valid edges to its own log as `child_linked` records, and unlinks consumed files.
      - **Dropbox validation rules for parents:**
        - Ignore dotfiles (`.tmp-*`) and subdirectories.
        - Reject symlinks (`O_NOFOLLOW` / `lstat`) and files exceeding `8192` bytes.
-       - Reject any JSON edge whose `parent.app`/`parent.id` does not match the parent's active session.
+       - Reject any JSON edge whose `parent.id` does not match the parent's active session.
        - Enforce a per-turn/per-tool cap (RECOMMENDED: `64` edges per tool call) to prevent dropbox flooding.
    - **Shared user-local XDG fallback ledger:**
      - Path: `${XDG_STATE_HOME:-$HOME/.local/state}/program-lineage/edges.jsonl` (directory mode `0700`, file mode `0600`).
-     - When `PROGRAM_LINEAGE_NOTIFY_DIR` is absent (for example: cross-tab spinoff, stopped parent, or a third-party parent like Claude Code/Codex whose log cannot be appended to), the child or launcher appends one newline-terminated canonical JSON edge line to `edges.jsonl` (using `O_APPEND` / advisory lock, keeping each line ≤ `4096` bytes for atomic append safety on POSIX).
+     - When `PROGRAM_LINEAGE_NOTIFY_DIR` is absent (for example: cross-tab spinoff, stopped parent, or a third-party parent like Claude Code/Codex whose log cannot be appended to) or belongs to a session other than the child's parent, the child or launcher appends one newline-terminated canonical JSON edge line to `edges.jsonl` (using `O_APPEND` / advisory lock, keeping each line ≤ `4096` bytes for atomic append safety on POSIX).
      - Implementations **MAY** also mirror every created edge to `edges.jsonl` even when `PROGRAM_LINEAGE_NOTIFY_DIR` is present, so machine-wide session indexers have a single unified feed.
 
 ### 11.1 Recording Must Not Break the Program

@@ -76,6 +76,9 @@ pub struct ResolvedLineage {
     pub parent: Option<ParentRef>,
     /// The new session's `PROGRAM_LINEAGE_ANCESTORS` value, or `None` to leave it unset.
     pub ancestors: Option<String>,
+    /// The parent's dropbox, or `None` when the inherited one is unset or belongs to
+    /// another session. Record the edge in the ledger then.
+    pub notify_dir: Option<String>,
 }
 
 /// Resolves parent provenance using `SPEC.md` §10.4 precedence:
@@ -96,31 +99,41 @@ pub fn resolve_lineage(
     env: &BTreeMap<String, String>,
     cli: &CliParentArgs,
 ) -> Result<ResolvedLineage, ValidationError> {
-    let mut chain = inherited_chain(env);
-    for group in &mut chain {
-        group.retain(|session| Some(session.id.as_str()) != self_id);
+    let inherited = inherited_sessions(self_id, env);
+    let mut chain = inherited.above;
+    if !inherited.current.is_empty() {
+        chain.push(inherited.current.clone());
     }
-    chain.retain(|group| !group.is_empty());
 
+    let mut is_explicit = false;
     let parent = match explicit_parent(self_app, self_id, env, cli)? {
         Explicit::None => return Ok(ResolvedLineage::default()),
         Explicit::Parent(parent) => {
-            let is_current = matches!(chain.last().map(Vec::as_slice),
-                Some([session]) if session.id == parent.session.id);
+            is_explicit = true;
+            let is_current = matches!(inherited.current.as_slice(),
+                [session] if session.id == parent.session.id);
             if !is_current {
                 chain = vec![vec![parent.session.clone()]];
             }
             Some(parent)
         }
-        Explicit::Unset => match chain.last().map(Vec::as_slice) {
-            Some([session]) => Some(ParentRef::new(REL_SPAWN, session.clone())),
+        Explicit::Unset => match inherited.current.as_slice() {
+            [session] => Some(ParentRef::new(REL_SPAWN, session.clone())),
             _ => None,
         },
     };
 
+    let parent_owns_dropbox = match (&parent, &inherited.declared_id) {
+        (Some(parent), Some(declared_id)) => parent.session.id == *declared_id,
+        (Some(_), None) => is_explicit,
+        (None, _) => false,
+    };
     Ok(ResolvedLineage {
         parent,
         ancestors: encode_ancestors(&chain),
+        notify_dir: get_non_empty(env, ENV_NOTIFY_DIR)
+            .filter(|_| parent_owns_dropbox)
+            .map(str::to_string),
     })
 }
 
@@ -138,7 +151,7 @@ pub fn resolve_parent(
 /// Returns no entries when there is none, and more than one when the order of
 /// the innermost sessions is unknown. Callers must not pick one of several.
 pub fn current_session(env: &BTreeMap<String, String>) -> Vec<SessionRef> {
-    inherited_chain(env).pop().unwrap_or_default()
+    inherited_sessions(None, env).current
 }
 
 /// Parses `PROGRAM_LINEAGE_ANCESTORS`, outermost first (`SPEC.md` §10.6).
@@ -217,35 +230,61 @@ fn explicit_parent(
     Ok(Explicit::Unset)
 }
 
-/// Every session visible in `env`, outermost first. The last entry is the
-/// current session; an entry with several sessions has an unknown order.
-fn inherited_chain(env: &BTreeMap<String, String>) -> Vec<Vec<SessionRef>> {
-    let ambient = session_from_env(env, LINEAGE_ENV_PREFIX);
-    let ambient_id = ambient.as_ref().map(|session| session.id.clone());
+/// The sessions visible in an inherited environment, without the new session itself.
+struct InheritedSessions {
+    /// The session named by `PROGRAM_LINEAGE_APP` and `PROGRAM_LINEAGE_ID`, which owns
+    /// the inherited dropbox. This can be the new session itself.
+    declared_id: Option<String>,
+    /// The sessions above `current`, outermost first.
+    above: Vec<Vec<SessionRef>>,
+    /// The current session, or several when their order is unknown.
+    current: Vec<SessionRef>,
+}
 
-    let mut chain = Vec::new();
-    if let Some(session) = ambient {
-        chain = get_non_empty(env, ENV_ANCESTORS)
+fn inherited_sessions(self_id: Option<&str>, env: &BTreeMap<String, String>) -> InheritedSessions {
+    let is_other = |session: &SessionRef| Some(session.id.as_str()) != self_id;
+    let declared = session_from_env(env, LINEAGE_ENV_PREFIX);
+    let declared_id = declared.as_ref().map(|session| session.id.clone());
+
+    let mut above = Vec::new();
+    if declared.is_some() {
+        above = get_non_empty(env, ENV_ANCESTORS)
             .and_then(parse_ancestors)
             .unwrap_or_default();
-        chain.push(vec![session]);
+        for group in &mut above {
+            group.retain(is_other);
+        }
+        above.retain(|group| !group.is_empty());
     }
+    let mut current: Vec<SessionRef> = declared.into_iter().filter(is_other).collect();
 
     // A session that follows the spec removes these variables before it starts
-    // anything, so one that is still set was set further in than `ambient`.
-    let mut inner: Vec<SessionRef> = Vec::new();
+    // anything, so one that is still set was set further in than `declared`.
+    let mut undeclared: Vec<SessionRef> = Vec::new();
     for (app, var) in KNOWN_AGENTS {
         let Some(id) = get_valid(env, var, validate_id) else {
             continue;
         };
-        if Some(id) != ambient_id.as_deref() && inner.iter().all(|session| session.id != id) {
-            inner.push(SessionRef::new(*app, id));
+        let session = SessionRef::new(*app, id);
+        if is_other(&session)
+            && Some(id) != declared_id.as_deref()
+            && undeclared.iter().all(|seen| seen.id != id)
+        {
+            undeclared.push(session);
         }
     }
-    if !inner.is_empty() {
-        chain.push(inner);
+    if !undeclared.is_empty() {
+        if !current.is_empty() {
+            above.push(current);
+        }
+        current = undeclared;
     }
-    chain
+
+    InheritedSessions {
+        declared_id,
+        above,
+        current,
+    }
 }
 
 /// Reads `<prefix>APP`, `<prefix>ID` and the optional fields. Inherited values

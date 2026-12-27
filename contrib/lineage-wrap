@@ -199,7 +199,7 @@ PARENT_APP="" ; PARENT_ID="" ; PARENT_REL="" ; PARENT_AT=""
 PARENT_HOST="" ; PARENT_MACHINE="" ; PARENT_CWD="" ; PARENT_LOG=""
 CHILD_APP="" ; CHILD_ID="" ; CHILD_HOST="" ; CHILD_MACHINE="" ; CHILD_CWD="" ; CHILD_LOG=""
 REL="" ; NO_PARENT=0 ; ANCESTORS=""
-NOTIFY_DIR="${PROGRAM_LINEAGE_NOTIFY_DIR:-}"
+NOTIFY_DIR=""
 LEDGER_PATH=""
 PID_VAL="$$"
 TIME_VAL=""
@@ -291,27 +291,50 @@ drop_own_session() {
     }'
 }
 
-find_inherited_chain() {
-    # Sets CHAIN to every session visible in the environment, outermost first
-    # (SPEC.md 10.5). Its last entry is the current session.
-    CHAIN=""
-    _ambient_id=""
+find_declared_id() {
+    # Sets _declared_id to the session named by PROGRAM_LINEAGE_APP and PROGRAM_LINEAGE_ID.
+    _declared_id=""
     if validate_token_chars "${PROGRAM_LINEAGE_APP:-}" 32 && validate_token_chars "${PROGRAM_LINEAGE_ID:-}" 128; then
-        _ambient_id=$PROGRAM_LINEAGE_ID
-        ! valid_ancestors "${PROGRAM_LINEAGE_ANCESTORS:-}" || CHAIN="${PROGRAM_LINEAGE_ANCESTORS},"
-        CHAIN="${CHAIN}${PROGRAM_LINEAGE_APP}:${_ambient_id}"
+        _declared_id=$PROGRAM_LINEAGE_ID
+    fi
+}
+
+find_inherited_sessions() {
+    # Sets _current to the current session (SPEC.md 10.5), and CHAIN to the sessions above
+    # it followed by _current, outermost first. This session itself is left out of both.
+    find_declared_id
+    _above=""
+    _current=""
+    if [ -n "$_declared_id" ]; then
+        ! valid_ancestors "${PROGRAM_LINEAGE_ANCESTORS:-}" || _above=$(drop_own_session "$PROGRAM_LINEAGE_ANCESTORS")
+        [ "$_declared_id" = "$ID" ] || _current="${PROGRAM_LINEAGE_APP}:${_declared_id}"
     fi
     _inner=""
     for _agent in $KNOWN_AGENTS; do
         eval "_sid=\${${_agent#*:}:-}"
-        validate_token_chars "$_sid" 128 && [ "$_sid" != "$_ambient_id" ] || continue
+        validate_token_chars "$_sid" 128 && [ "$_sid" != "$_declared_id" ] && [ "$_sid" != "$ID" ] || continue
         case "${_inner}|" in
             *":${_sid}|"*) continue ;; # the same session under another variable
         esac
         _inner="${_inner:+${_inner}|}${_agent%%:*}:${_sid}"
     done
-    [ -z "$_inner" ] || CHAIN="${CHAIN:+${CHAIN},}${_inner}"
-    [ -z "$CHAIN" ] || CHAIN=$(drop_own_session "$CHAIN")
+    if [ -n "$_inner" ]; then
+        _above="${_above}${_above:+${_current:+,}}${_current}"
+        _current=$_inner
+    fi
+    CHAIN="${_above}${_above:+${_current:+,}}${_current}"
+}
+
+choose_notify_dir() {
+    # The inherited dropbox belongs to the declared session or, if there is none, to an
+    # explicit parent ($1 = 1). Any other parent would never see the edge (SPEC.md 11).
+    [ -z "$NOTIFY_DIR" ] || return 0 # --notify-dir was given
+    if [ -n "$_declared_id" ]; then
+        [ "$PARENT_ID" = "$_declared_id" ] || return 0
+    elif [ "$1" -eq 0 ]; then
+        return 0
+    fi
+    NOTIFY_DIR=${PROGRAM_LINEAGE_NOTIFY_DIR:-}
 }
 
 take_parent_locators() {
@@ -327,8 +350,8 @@ take_parent_locators() {
 
 resolve_lineage_from_env() {
     # Sets PARENT_* and ANCESTORS (SPEC.md 10.4 and 10.6).
-    find_inherited_chain
-    _current=${CHAIN##*,}
+    find_inherited_sessions
+    _explicit=1
     if [ "$NO_PARENT" -eq 1 ] || [ -z "$PARENT_APP" ] || [ -z "$PARENT_ID" ] || [ "$PARENT_ID" = "$ID" ]; then
         # No usable parent flags. An explicit parent that names this session is ignored.
         PARENT_APP="" ; PARENT_ID="" ; PARENT_REL="" ; PARENT_AT="" ; PARENT_HOST=""
@@ -346,6 +369,7 @@ resolve_lineage_from_env() {
         validate_rel_chars "$PARENT_REL" || PARENT_REL=spawn
         take_parent_locators PROGRAM_LINEAGE_PARENT_
     else
+        _explicit=0
         ANCESTORS=$CHAIN
         case "$_current" in
             '' | *'|'*) ;; # no session, or several in an unknown order: never guess
@@ -353,7 +377,7 @@ resolve_lineage_from_env() {
                 PARENT_APP=${_current%%:*}
                 PARENT_ID=${_current#*:}
                 PARENT_REL="spawn"
-                if [ "$PARENT_ID" = "$_ambient_id" ]; then
+                if [ "$PARENT_ID" = "$_declared_id" ]; then
                     take_parent_locators PROGRAM_LINEAGE_
                 fi
                 ;;
@@ -364,8 +388,12 @@ resolve_lineage_from_env() {
         ANCESTORS="${PARENT_APP}:${PARENT_ID}"
         [ "${_current#*:}" != "$PARENT_ID" ] || ANCESTORS=$CHAIN
     fi
+    choose_notify_dir "$_explicit"
     while [ "${#ANCESTORS}" -gt "$MAX_ANCESTORS" ]; do
-        ANCESTORS=${ANCESTORS#*,}
+        case "$ANCESTORS" in
+            *,*) ANCESTORS=${ANCESTORS#*,} ;;
+            *) ANCESTORS="" ;; # only an invalid --parent-id is this long; rejected later
+        esac
     done
 }
 
@@ -440,6 +468,8 @@ case "$CMD" in
         _pjson=$(build_session_json "$PARENT_APP" "$PARENT_ID" "$PARENT_AT" "$PARENT_HOST" "$PARENT_MACHINE" "$PARENT_CWD" "$PARENT_LOG")
         _cjson=$(build_session_json "$APP" "$ID" "" "$HOST" "$MACHINE" "$CWD" "$LOG")
         _edge="{\"v\":1,\"ts_ms\":${TS_MS},\"rel\":\"${_prel}\",\"parent\":${_pjson},\"child\":${_cjson}}"
+        find_declared_id
+        choose_notify_dir 1
         write_edge_record "$_edge" "$NOTIFY_DIR" "$LEDGER_PATH" "$PID_VAL" "$TS_MS" || {
             printf 'lineage-wrap: could not record the parent link\n' >&2
             exit 1

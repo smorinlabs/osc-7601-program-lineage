@@ -220,6 +220,36 @@ actual=$(exec_child_env CODEX_THREAD_ID=x1 OPENCODE_SESSION_ID=x1)
 assert_eq "exec_one_id_is_one_session" "$actual" \
     "PROGRAM_LINEAGE_ANCESTORS=codex:x1 PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
 
+# A session resumed directly inside itself does not take an old ancestor as a new parent.
+NEST_LEDGER="${TMPDIR_TEST}/resumed/edges.jsonl"
+actual=$(T_APP=claude-code; T_ID=c1
+    exec_child_env PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID=c1 PROGRAM_LINEAGE_ANCESTORS=codex:x0)
+assert_eq "exec_resumed_inside_itself_keeps_ancestors" "$actual" \
+    "PROGRAM_LINEAGE_ANCESTORS=codex:x0 PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID=c1 "
+[ ! -e "$NEST_LEDGER" ] || { printf 'FAIL [exec_resumed_inside_itself_no_parent]: %s\n' "$(cat "$NEST_LEDGER")" >&2; exit 1; }
+printf 'PASS [exec_resumed_inside_itself_no_parent]\n'
+
+# The inherited dropbox is used only when it belongs to the parent, or when --notify-dir names it.
+OUTER_BOX="${TMPDIR_TEST}/outer-box"
+mkdir "$OUTER_BOX"
+NEST_LEDGER="${TMPDIR_TEST}/routing/edges.jsonl"
+box_count() { find "$OUTER_BOX" -name '*.json' | wc -l | tr -d ' '; }
+exec_child_env PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID=c1 PROGRAM_LINEAGE_NOTIFY_DIR="$OUTER_BOX" CODEX_THREAD_ID=x1 > /dev/null
+PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID=c1 PROGRAM_LINEAGE_NOTIFY_DIR="$OUTER_BOX" \
+    sh "$WRAP" record-edge --app borg1 --id b1 --parent-app codex --parent-id x9 --ledger "$NEST_LEDGER"
+assert_eq "dropbox_of_another_session_unused" "$(box_count):$(wc -l < "$NEST_LEDGER" | tr -d ' ')" "0:2"
+exec_child_env PROGRAM_LINEAGE_PARENT_APP=claude-code PROGRAM_LINEAGE_PARENT_ID=c1 PROGRAM_LINEAGE_NOTIFY_DIR="$OUTER_BOX" > /dev/null
+assert_eq "dropbox_from_launcher_used" "$(box_count)" "1"
+sh "$WRAP" record-edge --app borg1 --id b1 --parent-app codex --parent-id x9 --ledger "$NEST_LEDGER" --notify-dir "$OUTER_BOX"
+assert_eq "dropbox_flag_used" "$(box_count)" "2"
+
+# An invalid --parent-id is a usage error, however long it is.
+if sh "$WRAP" exec --app borg1 --id b1 --parent-app codex --parent-id "$(printf '%04097d' 0)" --out /dev/null -- true 2>/dev/null; then
+    printf 'FAIL [exec_rejects_long_parent_id]\n' >&2
+    exit 1
+fi
+printf 'PASS [exec_rejects_long_parent_id]\n'
+
 # 12. exec: when nothing can be recorded or emitted, the command still runs and keeps its exit
 #     code. Paths below a regular file fail for every user, root included.
 BLOCKER="${TMPDIR_TEST}/regular-file"
