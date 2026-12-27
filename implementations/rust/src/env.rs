@@ -4,7 +4,10 @@
 
 use std::collections::BTreeMap;
 
-use crate::{ParentRef, REL_SPAWN, SessionRef, ValidationError};
+use crate::{
+    MAX_ANCESTORS_BYTES, ParentRef, REL_SPAWN, SessionRef, ValidationError, validate_app,
+    validate_at, validate_host, validate_id, validate_machine, validate_path, validate_rel,
+};
 
 // Ambient self environment variables.
 pub const ENV_APP: &str = "PROGRAM_LINEAGE_APP";
@@ -15,6 +18,7 @@ pub const ENV_CWD: &str = "PROGRAM_LINEAGE_CWD";
 pub const ENV_LOG: &str = "PROGRAM_LINEAGE_LOG";
 pub const ENV_AT: &str = "PROGRAM_LINEAGE_AT";
 pub const ENV_NOTIFY_DIR: &str = "PROGRAM_LINEAGE_NOTIFY_DIR";
+pub const ENV_ANCESTORS: &str = "PROGRAM_LINEAGE_ANCESTORS";
 
 // Explicit launch-time parent override variables.
 pub const ENV_PARENT: &str = "PROGRAM_LINEAGE_PARENT";
@@ -29,6 +33,20 @@ pub const ENV_PARENT_LOG: &str = "PROGRAM_LINEAGE_PARENT_LOG";
 
 /// Prefix shared by every variable scrubbed before launching child processes.
 pub const LINEAGE_ENV_PREFIX: &str = "PROGRAM_LINEAGE_";
+
+/// Prefix of the explicit launch-time parent variables.
+const PARENT_ENV_PREFIX: &str = "PROGRAM_LINEAGE_PARENT_";
+
+/// `(app, variable)` for each agent that exports its own session ID (`SPEC.md` §10.7).
+pub const KNOWN_AGENTS: &[(&str, &str)] = &[
+    ("claude-code", "CLAUDE_CODE_SESSION_ID"),
+    ("codex", "CODEX_THREAD_ID"),
+    ("opencode", "OPENCODE_SESSION_ID"),
+    ("muse", "MUSE_SESSION_ID"),
+    ("pi", "PI_SESSION_ID"),
+    ("antigravity", "ANTIGRAVITY_CONVERSATION_ID"),
+    ("borg1", "BORG1_SESSION_ID"),
+];
 
 /// Recommended CLI parent override arguments (`SPEC.md` §10.3).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -51,21 +69,110 @@ pub struct CliParentArgs {
     pub no_parent: bool,
 }
 
+/// What a new session records about where it came from (`SPEC.md` §10.4 and §10.6).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ResolvedLineage {
+    /// The parent session, or `None` for a root session or an unknown order.
+    pub parent: Option<ParentRef>,
+    /// The new session's `PROGRAM_LINEAGE_ANCESTORS` value, or `None` to leave it unset.
+    pub ancestors: Option<String>,
+}
+
 /// Resolves parent provenance using `SPEC.md` §10.4 precedence:
 ///
-/// 1. `--no-parent` → `Ok(None)`
+/// 1. `--no-parent` → no parent
 /// 2. CLI `--parent` (+ `--parent-*`)
-/// 3. `PROGRAM_LINEAGE_PARENT=none` → `Ok(None)`
-/// 4. Explicit `PROGRAM_LINEAGE_PARENT_APP` + `PROGRAM_LINEAGE_PARENT_ID` (+ `PROGRAM_LINEAGE_PARENT_*`)
-/// 5. Ambient `PROGRAM_LINEAGE_APP` + `PROGRAM_LINEAGE_ID` (+ `PROGRAM_LINEAGE_*`, default `rel = "spawn"`)
-/// 6. None → `Ok(None)`
+/// 3. `PROGRAM_LINEAGE_PARENT=none` → no parent
+/// 4. Explicit `PROGRAM_LINEAGE_PARENT_APP` + `PROGRAM_LINEAGE_PARENT_ID`
+///    (+ `PROGRAM_LINEAGE_PARENT_*`)
+/// 5. The current session from [`current_session`] (default `rel = "spawn"`)
+/// 6. None → no parent
+///
+/// Pass the new session's own ID as `self_id` when it is already known, so that a
+/// session resumed from inside itself does not become its own parent.
+pub fn resolve_lineage(
+    self_app: &str,
+    self_id: Option<&str>,
+    env: &BTreeMap<String, String>,
+    cli: &CliParentArgs,
+) -> Result<ResolvedLineage, ValidationError> {
+    let mut chain = inherited_chain(env);
+    for group in &mut chain {
+        group.retain(|session| Some(session.id.as_str()) != self_id);
+    }
+    chain.retain(|group| !group.is_empty());
+
+    let parent = match explicit_parent(self_app, env, cli)? {
+        Explicit::None => return Ok(ResolvedLineage::default()),
+        Explicit::Parent(parent) => {
+            let is_current = matches!(chain.last().map(Vec::as_slice),
+                Some([s]) if s.app == parent.session.app && s.id == parent.session.id);
+            if !is_current {
+                chain = vec![vec![parent.session.clone()]];
+            }
+            Some(parent)
+        }
+        Explicit::Unset => match chain.last().map(Vec::as_slice) {
+            Some([session]) => Some(ParentRef::new(REL_SPAWN, session.clone())),
+            _ => None,
+        },
+    };
+
+    Ok(ResolvedLineage {
+        parent,
+        ancestors: encode_ancestors(&chain),
+    })
+}
+
+/// Shorthand for [`resolve_lineage`] when only the parent is needed.
 pub fn resolve_parent(
     self_app: &str,
     env: &BTreeMap<String, String>,
     cli: &CliParentArgs,
 ) -> Result<Option<ParentRef>, ValidationError> {
+    resolve_lineage(self_app, None, env, cli).map(|lineage| lineage.parent)
+}
+
+/// Finds the session that started the calling program (`SPEC.md` §10.5).
+///
+/// Returns no entries when there is none, and more than one when the order of
+/// the innermost sessions is unknown. Callers must not pick one of several.
+pub fn current_session(env: &BTreeMap<String, String>) -> Vec<SessionRef> {
+    inherited_chain(env).pop().unwrap_or_default()
+}
+
+/// Parses `PROGRAM_LINEAGE_ANCESTORS`, outermost first (`SPEC.md` §10.6).
+///
+/// Each entry holds one session, or several when their order is unknown.
+/// Returns `None` when any part is malformed or the value is too long.
+pub fn parse_ancestors(value: &str) -> Option<Vec<Vec<SessionRef>>> {
+    if value.len() > MAX_ANCESTORS_BYTES {
+        return None;
+    }
+    let parse_session = |raw: &str| {
+        let (app, id) = raw.split_once(':')?;
+        (validate_app(app).is_ok() && validate_id(id).is_ok()).then(|| SessionRef::new(app, id))
+    };
+    value
+        .split(',')
+        .map(|entry| entry.split('|').map(parse_session).collect())
+        .collect()
+}
+
+enum Explicit {
+    /// The user or launcher asked for no parent.
+    None,
+    Parent(ParentRef),
+    Unset,
+}
+
+fn explicit_parent(
+    self_app: &str,
+    env: &BTreeMap<String, String>,
+    cli: &CliParentArgs,
+) -> Result<Explicit, ValidationError> {
     if cli.no_parent {
-        return Ok(None);
+        return Ok(Explicit::None);
     }
 
     if let Some(raw_parent) = cli.parent.as_deref().filter(|s| !s.is_empty()) {
@@ -86,66 +193,109 @@ pub fn resolve_parent(
         session.log = non_empty(cli.parent_log.as_deref());
         let parent = ParentRef::new(rel, session);
         parent.validate()?;
-        return Ok(Some(parent));
+        return Ok(Explicit::Parent(parent));
     }
 
     if env
         .get(ENV_PARENT)
         .is_some_and(|v| v.eq_ignore_ascii_case("none"))
     {
-        return Ok(None);
+        return Ok(Explicit::None);
     }
 
-    if let (Some(p_app), Some(p_id)) = (
-        get_non_empty(env, ENV_PARENT_APP),
-        get_non_empty(env, ENV_PARENT_ID),
-    ) {
-        let rel = get_non_empty(env, ENV_PARENT_REL).unwrap_or(REL_SPAWN);
-        let mut session = SessionRef::new(p_app, p_id);
-        session.at = get_non_empty(env, ENV_PARENT_AT).map(str::to_string);
-        session.host = get_non_empty(env, ENV_PARENT_HOST).map(str::to_string);
-        session.machine = get_non_empty(env, ENV_PARENT_MACHINE).map(str::to_string);
-        session.cwd = get_non_empty(env, ENV_PARENT_CWD).map(str::to_string);
-        session.log = get_non_empty(env, ENV_PARENT_LOG).map(str::to_string);
-        let parent = ParentRef::new(rel, session);
-        parent.validate()?;
-        return Ok(Some(parent));
+    if let Some(session) = session_from_env(env, PARENT_ENV_PREFIX) {
+        let rel = get_valid(env, ENV_PARENT_REL, validate_rel).unwrap_or(REL_SPAWN);
+        return Ok(Explicit::Parent(ParentRef::new(rel, session)));
     }
 
-    if let (Some(a_app), Some(a_id)) = (get_non_empty(env, ENV_APP), get_non_empty(env, ENV_ID)) {
-        let mut session = SessionRef::new(a_app, a_id);
-        session.at = get_non_empty(env, ENV_AT).map(str::to_string);
-        session.host = get_non_empty(env, ENV_HOST).map(str::to_string);
-        session.machine = get_non_empty(env, ENV_MACHINE).map(str::to_string);
-        session.cwd = get_non_empty(env, ENV_CWD).map(str::to_string);
-        session.log = get_non_empty(env, ENV_LOG).map(str::to_string);
-        let parent = ParentRef::new(REL_SPAWN, session);
-        parent.validate()?;
-        return Ok(Some(parent));
-    }
-
-    Ok(None)
+    Ok(Explicit::Unset)
 }
 
-/// Returns `true` if `var_name` belongs to the `PROGRAM_LINEAGE_*` namespace and must
-/// be scrubbed before spawning a subprocess.
+/// Every session visible in `env`, outermost first. The last entry is the
+/// current session; an entry with several sessions has an unknown order.
+fn inherited_chain(env: &BTreeMap<String, String>) -> Vec<Vec<SessionRef>> {
+    let ambient = session_from_env(env, LINEAGE_ENV_PREFIX);
+    let ambient_id = ambient.as_ref().map(|session| session.id.clone());
+
+    let mut chain = Vec::new();
+    if let Some(session) = ambient {
+        chain = get_non_empty(env, ENV_ANCESTORS)
+            .and_then(parse_ancestors)
+            .unwrap_or_default();
+        chain.push(vec![session]);
+    }
+
+    // A session that follows the spec removes these variables before it starts
+    // anything, so one that is still set was set further in than `ambient`.
+    let inner: Vec<SessionRef> = KNOWN_AGENTS
+        .iter()
+        .filter_map(|(app, var)| Some((app, get_valid(env, var, validate_id)?)))
+        .filter(|(_, id)| Some(*id) != ambient_id.as_deref())
+        .map(|(app, id)| SessionRef::new(*app, id))
+        .collect();
+    if !inner.is_empty() {
+        chain.push(inner);
+    }
+    chain
+}
+
+/// Reads `<prefix>APP`, `<prefix>ID` and the optional fields. Inherited values
+/// that break the grammar count as unset, so they can never stop a program.
+fn session_from_env(env: &BTreeMap<String, String>, prefix: &str) -> Option<SessionRef> {
+    let field = |name: &str, validate: fn(&str) -> Result<(), ValidationError>| {
+        get_valid(env, &format!("{prefix}{name}"), validate).map(str::to_string)
+    };
+    let mut session = SessionRef::new(field("APP", validate_app)?, field("ID", validate_id)?);
+    session.at = field("AT", validate_at);
+    session.host = field("HOST", validate_host);
+    session.machine = field("MACHINE", validate_machine);
+    session.cwd = field("CWD", |v| validate_path("cwd", v));
+    session.log = field("LOG", |v| validate_path("log", v));
+    Some(session)
+}
+
+fn encode_ancestors(chain: &[Vec<SessionRef>]) -> Option<String> {
+    let entries: Vec<String> = chain
+        .iter()
+        .map(|group| {
+            let sessions: Vec<String> = group
+                .iter()
+                .map(|s| format!("{}:{}", s.app, s.id))
+                .collect();
+            sessions.join("|")
+        })
+        .collect();
+    // Drop the outermost sessions first, so the closest ones always fit.
+    (0..entries.len())
+        .map(|skip| entries[skip..].join(","))
+        .find(|list| list.len() <= MAX_ANCESTORS_BYTES)
+}
+
+/// Returns `true` if `var_name` belongs to the `PROGRAM_LINEAGE_*` namespace and
+/// must be scrubbed before spawning a subprocess.
 pub fn is_lineage_env_var(var_name: &str) -> bool {
     var_name.starts_with(LINEAGE_ENV_PREFIX)
 }
 
 /// Applies the `SPEC.md` §10.4 scrub-all invariant to `inherited`: removes all
-/// `PROGRAM_LINEAGE_*` variables (including `PROGRAM_LINEAGE_PARENT*` and `PROGRAM_LINEAGE_NOTIFY_DIR`)
-/// and injects only `self_ref`'s fresh ambient `PROGRAM_LINEAGE_*` variables (plus
-/// `notify_dir` when provided).
+/// `PROGRAM_LINEAGE_*` variables and every [`KNOWN_AGENTS`] variable that names
+/// another session, then injects only `self_ref`'s fresh ambient variables (plus
+/// `ancestors` from [`resolve_lineage`] and `notify_dir` when provided).
+///
+/// Only for programs that have their own session. Other programs pass their
+/// environment on unchanged.
 pub fn scrub_and_build_child_env(
     inherited: &BTreeMap<String, String>,
     self_ref: &SessionRef,
+    ancestors: Option<&str>,
     notify_dir: Option<&str>,
 ) -> Result<BTreeMap<String, String>, ValidationError> {
     self_ref.validate()?;
+    let names_other_session =
+        |k: &str, v: &str| v != self_ref.id && KNOWN_AGENTS.iter().any(|(_, var)| *var == k);
     let mut out: BTreeMap<String, String> = inherited
         .iter()
-        .filter(|(k, _)| !is_lineage_env_var(k))
+        .filter(|(k, v)| !is_lineage_env_var(k) && !names_other_session(k, v))
         .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
 
@@ -166,6 +316,9 @@ pub fn scrub_and_build_child_env(
     if let Some(log) = &self_ref.log {
         out.insert(ENV_LOG.to_string(), log.clone());
     }
+    if let Some(list) = ancestors.filter(|s| !s.is_empty()) {
+        out.insert(ENV_ANCESTORS.to_string(), list.to_string());
+    }
     if let Some(dir) = notify_dir.filter(|s| !s.is_empty()) {
         out.insert(ENV_NOTIFY_DIR.to_string(), dir.to_string());
     }
@@ -178,4 +331,12 @@ fn non_empty(s: Option<&str>) -> Option<String> {
 
 fn get_non_empty<'a>(env: &'a BTreeMap<String, String>, key: &str) -> Option<&'a str> {
     env.get(key).map(String::as_str).filter(|v| !v.is_empty())
+}
+
+fn get_valid<'a>(
+    env: &'a BTreeMap<String, String>,
+    key: &str,
+    validate: impl Fn(&str) -> Result<(), ValidationError>,
+) -> Option<&'a str> {
+    get_non_empty(env, key).filter(|v| validate(v).is_ok())
 }

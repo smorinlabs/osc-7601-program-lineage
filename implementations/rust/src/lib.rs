@@ -61,6 +61,8 @@ pub const MAX_MACHINE_BYTES: usize = 128;
 pub const MAX_PATH_DECODED_BYTES: usize = 1024;
 /// Maximum size of a single JSON edge file in `PROGRAM_LINEAGE_NOTIFY_DIR`.
 pub const MAX_NOTIFY_FILE_BYTES: usize = 8192;
+/// Maximum byte length of `PROGRAM_LINEAGE_ANCESTORS`.
+pub const MAX_ANCESTORS_BYTES: usize = 4096;
 /// Recommended maximum byte length of a single JSONL line in `edges.jsonl`.
 pub const MAX_LEDGER_LINE_BYTES: usize = 4096;
 

@@ -8,6 +8,11 @@ WRAP="${SCRIPT_DIR}/lineage-wrap"
 TMPDIR_TEST=$(mktemp -d)
 trap 'rm -rf "$TMPDIR_TEST"' EXIT
 
+# The suite may itself run inside an agent, whose session must not leak into the tests.
+for _var in $(env | awk -F= '/^(PROGRAM_LINEAGE_[A-Z_]*|[A-Z0-9_]*_(SESSION|THREAD|CONVERSATION)_ID)=/ {print $1}'); do
+    unset "$_var"
+done
+
 assert_eq() {
     _name=$1
     _actual=$2
@@ -82,7 +87,7 @@ sh "$WRAP" exec \
 
 # Child must NOT inherit OSC7602_TOKEN, PROGRAM_LINEAGE_LOG, PROGRAM_LINEAGE_PARENT_APP, or PROGRAM_LINEAGE_NOTIFY_DIR.
 actual_env=$(cat "$CHILD_ENV")
-expected_env=$(printf 'PROGRAM_LINEAGE_APP=borg1\nPROGRAM_LINEAGE_HOST=devbox-1\nPROGRAM_LINEAGE_ID=child-002')
+expected_env=$(printf 'PROGRAM_LINEAGE_ANCESTORS=claude-code:parent-001\nPROGRAM_LINEAGE_APP=borg1\nPROGRAM_LINEAGE_HOST=devbox-1\nPROGRAM_LINEAGE_ID=child-002')
 assert_eq "exec_scrub_all_and_export_self" "$actual_env" "$expected_env"
 
 # Dropbox should contain exactly one *.json file and no leftover .tmp-* files.
@@ -114,5 +119,85 @@ case "$osc_content" in
         exit 1
         ;;
 esac
+
+# Runs `exec` for borg1:b1 in an environment holding only the given NAME=VALUE pairs, and
+# prints the variables the command received that matter to the spec.
+exec_child_env() {
+    env -i PATH="$PATH" HOME="$TMPDIR_TEST" "$@" \
+        sh "$WRAP" exec --app "${T_APP:-borg1}" --id "${T_ID:-b1}" --ledger "$NEST_LEDGER" --out /dev/null \
+        -- sh -c "env | grep -E '^(PROGRAM_LINEAGE_|LINEAGE_|CLAUDE_CODE_SESSION_ID|CODEX_THREAD_ID|OPENCODE_SESSION_ID)' | sort | tr '\n' ' '"
+}
+
+# 7. exec: an inner agent that does not follow the spec is the parent; the chain is passed on.
+NEST_LEDGER="${TMPDIR_TEST}/nest/edges.jsonl"
+actual=$(exec_child_env PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID=c1 PROGRAM_LINEAGE_HOST=devbox-1 \
+    CLAUDE_CODE_SESSION_ID=c1 CODEX_THREAD_ID=x1)
+assert_eq "exec_nested_agents_ancestors" "$actual" \
+    "PROGRAM_LINEAGE_ANCESTORS=claude-code:c1,codex:x1 PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+case "$(cat "$NEST_LEDGER")" in
+    *'"parent":{"app":"codex","id":"x1"}'*) printf 'PASS [exec_nested_agents_parent]\n' ;;
+    *) printf 'FAIL [exec_nested_agents_parent]: %s\n' "$(cat "$NEST_LEDGER")" >&2; exit 1 ;;
+esac
+
+# 8. exec: two agents that do not follow the spec have unknown order, so no parent is guessed.
+NEST_LEDGER="${TMPDIR_TEST}/unknown/edges.jsonl"
+actual=$(exec_child_env CODEX_THREAD_ID=x1 OPENCODE_SESSION_ID=o1)
+assert_eq "exec_unknown_order_ancestors" "$actual" \
+    "PROGRAM_LINEAGE_ANCESTORS=codex:x1|opencode:o1 PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+[ ! -e "$NEST_LEDGER" ] || { printf 'FAIL [exec_unknown_order_no_parent]\n' >&2; exit 1; }
+printf 'PASS [exec_unknown_order_no_parent]\n'
+
+# 9. exec: a session keeps its own agent variable and is never its own parent.
+actual=$(T_APP=claude-code; T_ID=c1; exec_child_env CLAUDE_CODE_SESSION_ID=c1)
+assert_eq "exec_own_variable_kept" "$actual" \
+    "CLAUDE_CODE_SESSION_ID=c1 PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID=c1 "
+
+# 10. exec: unrelated LINEAGE_* variables (LineageOS) survive, and revision 0.1 names are not read.
+actual=$(exec_child_env LINEAGE_BUILD=oriole LINEAGE_APP=claude-code LINEAGE_ID=old)
+assert_eq "exec_unrelated_lineage_variables_kept" "$actual" \
+    "LINEAGE_APP=claude-code LINEAGE_BUILD=oriole LINEAGE_ID=old PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+
+# 11. exec: malformed inherited values are ignored instead of stopping the command.
+actual=$(exec_child_env PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID='not valid' \
+    PROGRAM_LINEAGE_PARENT_APP='bad app' PROGRAM_LINEAGE_PARENT_ID=p1)
+assert_eq "exec_malformed_inherited_values_ignored" "$actual" \
+    "PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+actual=$(exec_child_env PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID=c1 PROGRAM_LINEAGE_ANCESTORS='codex:x1,,bad')
+assert_eq "exec_malformed_ancestors_ignored" "$actual" \
+    "PROGRAM_LINEAGE_ANCESTORS=claude-code:c1 PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+
+NEST_LEDGER="${TMPDIR_TEST}/locators/edges.jsonl"
+exec_child_env PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID=c1 PROGRAM_LINEAGE_HOST='bad host' \
+    PROGRAM_LINEAGE_CWD="$(printf '/work\nline')" PROGRAM_LINEAGE_LOG=/logs/c1.jsonl > /dev/null
+case "$(cat "$NEST_LEDGER")" in
+    *'"parent":{"app":"claude-code","id":"c1","log":"/logs/c1.jsonl"}'*) printf 'PASS [exec_malformed_locators_dropped]\n' ;;
+    *) printf 'FAIL [exec_malformed_locators_dropped]: %s\n' "$(cat "$NEST_LEDGER")" >&2; exit 1 ;;
+esac
+
+# 12. exec: when nothing can be recorded or emitted, the command still runs and keeps its exit
+#     code. Paths below a regular file fail for every user, root included.
+BLOCKER="${TMPDIR_TEST}/regular-file"
+: > "$BLOCKER"
+run_blocked() {
+    _rc=0
+    _got=$(PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID=c1 PROGRAM_LINEAGE_NOTIFY_DIR="$1" \
+        sh "$WRAP" exec --app borg1 --id b1 --ledger "$BLOCKER/edges.jsonl" --out "$2" \
+        -- sh -c 'printf ran; exit 7' 2> "${TMPDIR_TEST}/stderr") || _rc=$?
+    printf '%s:%s' "$_got" "$_rc"
+}
+assert_eq "exec_survives_unwritable_ledger" "$(run_blocked "" /dev/null)" "ran:7"
+assert_eq "exec_reports_lost_link_once" "$(cat "${TMPDIR_TEST}/stderr")" \
+    "lineage-wrap: could not record the parent link; running the command anyway"
+assert_eq "exec_survives_unwritable_terminal" "$(run_blocked "" "$BLOCKER/tty")" "ran:7"
+assert_eq "exec_ledger_failure_is_quiet_when_dropbox_works" \
+    "$(run_blocked "$NOTIFY_DIR" /dev/null)$(cat "${TMPDIR_TEST}/stderr")" "ran:7"
+
+# 13. record-edge: recording is the whole job, so a failure is still reported.
+if sh "$WRAP" record-edge --app borg1 --id b1 --parent-app claude-code --parent-id c1 --rel spawn \
+    --ledger "$BLOCKER/edges.jsonl" 2>/dev/null; then
+    printf 'FAIL [record_edge_reports_failure]\n' >&2
+    exit 1
+fi
+printf 'PASS [record_edge_reports_failure]\n'
 
 printf 'All lineage-wrap tests passed.\n'

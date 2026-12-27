@@ -1,13 +1,14 @@
 {
   "spec": "OSC 7601 Env & CLI Handoff",
-  "rev": "0.1",
+  "rev": "0.2",
   "resolution_cases": [
     {
       "name": "empty_env_root_session",
       "self_app": "borg1",
       "env": {},
       "cli": {},
-      "expected": null
+      "expected": null,
+      "expected_ancestors": null
     },
     {
       "name": "ambient_self_inherited_as_spawn",
@@ -29,7 +30,8 @@
         "host": "devbox-1",
         "cwd": "/home/alice/projects/api",
         "log": "/home/alice/.claude/projects/api/parent-001.jsonl"
-      }
+      },
+      "expected_ancestors": "claude-code:parent-001"
     },
     {
       "name": "explicit_parent_env_overrides_ambient",
@@ -48,7 +50,8 @@
         "app": "claude-code",
         "id": "parent-001",
         "cwd": "/home/alice/projects/api"
-      }
+      },
+      "expected_ancestors": "claude-code:parent-001"
     },
     {
       "name": "cli_overrides_everything_including_env_opt_out",
@@ -68,7 +71,8 @@
         "app": "codex",
         "id": "thr-99",
         "at": "turn_7"
-      }
+      },
+      "expected_ancestors": "codex:thr-99"
     },
     {
       "name": "cli_bare_parent_id_defaults_to_self_app",
@@ -82,7 +86,8 @@
         "rel": "fork",
         "app": "borg1",
         "id": "019a-parent"
-      }
+      },
+      "expected_ancestors": "borg1:019a-parent"
     },
     {
       "name": "cli_no_parent_suppresses_all",
@@ -96,7 +101,8 @@
       "cli": {
         "no_parent": true
       },
-      "expected": null
+      "expected": null,
+      "expected_ancestors": null
     },
     {
       "name": "env_lineage_parent_none_suppresses_ambient",
@@ -107,7 +113,8 @@
         "PROGRAM_LINEAGE_ID": "parent-001"
       },
       "cli": {},
-      "expected": null
+      "expected": null,
+      "expected_ancestors": null
     },
     {
       "name": "incomplete_explicit_parent_falls_back_to_ambient",
@@ -122,34 +129,381 @@
         "rel": "spawn",
         "app": "claude-code",
         "id": "parent-001"
-      }
+      },
+      "expected_ancestors": "claude-code:parent-001"
+    },
+    {
+      "name": "agent_that_does_not_follow_the_spec_is_the_parent",
+      "self_app": "claude-code",
+      "env": {
+        "CODEX_THREAD_ID": "x1"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "codex",
+        "id": "x1"
+      },
+      "expected_ancestors": "codex:x1"
+    },
+    {
+      "name": "inner_agent_that_does_not_follow_beats_ambient_self",
+      "self_app": "claude-code",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c1",
+        "PROGRAM_LINEAGE_HOST": "devbox-1",
+        "CLAUDE_CODE_SESSION_ID": "c1",
+        "CODEX_THREAD_ID": "x1"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "codex",
+        "id": "x1"
+      },
+      "expected_ancestors": "claude-code:c1,codex:x1"
+    },
+    {
+      "name": "inherited_list_is_extended_by_the_parent",
+      "self_app": "claude-code",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c2",
+        "PROGRAM_LINEAGE_ANCESTORS": "claude-code:c1",
+        "CLAUDE_CODE_SESSION_ID": "c2"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "claude-code",
+        "id": "c2"
+      },
+      "expected_ancestors": "claude-code:c1,claude-code:c2"
+    },
+    {
+      "name": "two_agents_that_do_not_follow_have_unknown_order",
+      "self_app": "claude-code",
+      "env": {
+        "CODEX_THREAD_ID": "x1",
+        "OPENCODE_SESSION_ID": "o1"
+      },
+      "cli": {},
+      "expected": null,
+      "expected_ancestors": "codex:x1|opencode:o1"
+    },
+    {
+      "name": "unknown_order_inside_a_known_session",
+      "self_app": "claude-code",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c1",
+        "CODEX_THREAD_ID": "x1",
+        "OPENCODE_SESSION_ID": "o1"
+      },
+      "cli": {},
+      "expected": null,
+      "expected_ancestors": "claude-code:c1,codex:x1|opencode:o1"
+    },
+    {
+      "name": "explicit_parent_elsewhere_starts_a_new_list",
+      "self_app": "claude-code",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c1",
+        "PROGRAM_LINEAGE_ANCESTORS": "borg1:b1"
+      },
+      "cli": {
+        "parent": "codex:thr-99"
+      },
+      "expected": {
+        "rel": "spawn",
+        "app": "codex",
+        "id": "thr-99"
+      },
+      "expected_ancestors": "codex:thr-99"
+    },
+    {
+      "name": "explicit_parent_that_is_the_current_session_keeps_the_list",
+      "self_app": "claude-code",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c1",
+        "PROGRAM_LINEAGE_ANCESTORS": "borg1:b1"
+      },
+      "cli": {
+        "parent": "claude-code:c1",
+        "parent_rel": "handoff"
+      },
+      "expected": {
+        "rel": "handoff",
+        "app": "claude-code",
+        "id": "c1"
+      },
+      "expected_ancestors": "borg1:b1,claude-code:c1"
+    },
+    {
+      "name": "session_resumed_inside_itself_is_not_its_own_parent",
+      "self_app": "claude-code",
+      "self_id": "c1",
+      "env": {
+        "CLAUDE_CODE_SESSION_ID": "c1"
+      },
+      "cli": {},
+      "expected": null,
+      "expected_ancestors": null
+    },
+    {
+      "name": "same_id_under_another_app_name_is_one_session",
+      "self_app": "claude-code",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "claude",
+        "PROGRAM_LINEAGE_ID": "c1",
+        "CLAUDE_CODE_SESSION_ID": "c1"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "claude",
+        "id": "c1"
+      },
+      "expected_ancestors": "claude:c1"
+    },
+    {
+      "name": "malformed_list_is_ignored",
+      "self_app": "claude-code",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c1",
+        "PROGRAM_LINEAGE_ANCESTORS": "codex:x1,,bad entry"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "claude-code",
+        "id": "c1"
+      },
+      "expected_ancestors": "claude-code:c1"
+    },
+    {
+      "name": "list_without_a_current_session_is_ignored",
+      "self_app": "claude-code",
+      "env": {
+        "PROGRAM_LINEAGE_ANCESTORS": "codex:x1"
+      },
+      "cli": {},
+      "expected": null,
+      "expected_ancestors": null
+    },
+    {
+      "name": "invalid_inherited_ids_are_ignored",
+      "self_app": "claude-code",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "not valid",
+        "CODEX_THREAD_ID": "x/1"
+      },
+      "cli": {},
+      "expected": null,
+      "expected_ancestors": null
+    },
+    {
+      "name": "revision_0_1_names_are_not_read",
+      "self_app": "claude-code",
+      "env": {
+        "LINEAGE_APP": "claude-code",
+        "LINEAGE_ID": "c1"
+      },
+      "cli": {},
+      "expected": null,
+      "expected_ancestors": null
+    },
+    {
+      "name": "invalid_inherited_locators_are_dropped",
+      "self_app": "borg1",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c1",
+        "PROGRAM_LINEAGE_HOST": "bad host",
+        "PROGRAM_LINEAGE_AT": "a b",
+        "PROGRAM_LINEAGE_CWD": "/work\nline",
+        "PROGRAM_LINEAGE_LOG": "/logs/c1.jsonl"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "claude-code",
+        "id": "c1",
+        "log": "/logs/c1.jsonl"
+      },
+      "expected_ancestors": "claude-code:c1"
+    },
+    {
+      "name": "invalid_explicit_parent_env_is_ignored",
+      "self_app": "borg1",
+      "env": {
+        "PROGRAM_LINEAGE_PARENT_APP": "bad app",
+        "PROGRAM_LINEAGE_PARENT_ID": "p1",
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c1"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "claude-code",
+        "id": "c1"
+      },
+      "expected_ancestors": "claude-code:c1"
+    },
+    {
+      "name": "invalid_explicit_parent_env_fields_are_dropped",
+      "self_app": "borg1",
+      "env": {
+        "PROGRAM_LINEAGE_PARENT_APP": "claude-code",
+        "PROGRAM_LINEAGE_PARENT_ID": "c1",
+        "PROGRAM_LINEAGE_PARENT_REL": "Not Valid",
+        "PROGRAM_LINEAGE_PARENT_HOST": "bad host",
+        "PROGRAM_LINEAGE_PARENT_AT": "a b",
+        "PROGRAM_LINEAGE_PARENT_CWD": "/work\nline",
+        "PROGRAM_LINEAGE_PARENT_LOG": "/logs/c1.jsonl"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "claude-code",
+        "id": "c1",
+        "log": "/logs/c1.jsonl"
+      },
+      "expected_ancestors": "claude-code:c1"
     }
   ],
-  "scrub_case": {
-    "description": "Child scrubbing all PROGRAM_LINEAGE_* vars before exporting ephemeral self (no stale log/parent/notify leak)",
-    "inherited_env": {
-      "PATH": "/usr/bin:/bin",
-      "PROGRAM_LINEAGE_APP": "claude-code",
-      "PROGRAM_LINEAGE_ID": "parent-001",
-      "PROGRAM_LINEAGE_LOG": "/home/alice/.claude/parent-001.jsonl",
-      "PROGRAM_LINEAGE_PARENT_APP": "grandparent",
-      "PROGRAM_LINEAGE_PARENT_ID": "gp-000",
-      "PROGRAM_LINEAGE_PARENT": "none",
-      "PROGRAM_LINEAGE_NOTIFY_DIR": "/tmp/old-notify"
+  "current_session_cases": [
+    {
+      "name": "no_session",
+      "env": {
+        "PATH": "/usr/bin"
+      },
+      "expected": []
     },
-    "child_self": {
-      "app": "borg1",
-      "id": "child-002",
-      "host": "devbox-1",
-      "cwd": "/home/alice/projects/api-wt"
+    {
+      "name": "only_ambient_self",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c1",
+        "CLAUDE_CODE_SESSION_ID": "c1"
+      },
+      "expected": [
+        {
+          "app": "claude-code",
+          "id": "c1"
+        }
+      ]
     },
-    "child_notify_dir": null,
-    "expected_env": {
-      "PATH": "/usr/bin:/bin",
-      "PROGRAM_LINEAGE_APP": "borg1",
-      "PROGRAM_LINEAGE_ID": "child-002",
-      "PROGRAM_LINEAGE_HOST": "devbox-1",
-      "PROGRAM_LINEAGE_CWD": "/home/alice/projects/api-wt"
+    {
+      "name": "claude_code_follows_and_started_codex",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c1",
+        "CLAUDE_CODE_SESSION_ID": "c1",
+        "CODEX_THREAD_ID": "x1"
+      },
+      "expected": [
+        {
+          "app": "codex",
+          "id": "x1"
+        }
+      ]
+    },
+    {
+      "name": "codex_started_claude_code_which_follows",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c1",
+        "PROGRAM_LINEAGE_ANCESTORS": "codex:x1",
+        "CLAUDE_CODE_SESSION_ID": "c1"
+      },
+      "expected": [
+        {
+          "app": "claude-code",
+          "id": "c1"
+        }
+      ]
+    },
+    {
+      "name": "nobody_follows_so_order_is_unknown",
+      "env": {
+        "CLAUDE_CODE_SESSION_ID": "c1",
+        "CODEX_THREAD_ID": "x1"
+      },
+      "expected": [
+        {
+          "app": "claude-code",
+          "id": "c1"
+        },
+        {
+          "app": "codex",
+          "id": "x1"
+        }
+      ]
     }
-  }
+  ],
+  "scrub_cases": [
+    {
+      "description": "A session removes every inherited PROGRAM_LINEAGE_* variable and other agents' session variables, and leaves unrelated LINEAGE_* variables alone",
+      "inherited_env": {
+        "PATH": "/usr/bin:/bin",
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "parent-001",
+        "PROGRAM_LINEAGE_LOG": "/home/alice/.claude/parent-001.jsonl",
+        "PROGRAM_LINEAGE_PARENT_APP": "grandparent",
+        "PROGRAM_LINEAGE_PARENT_ID": "gp-000",
+        "PROGRAM_LINEAGE_PARENT": "none",
+        "PROGRAM_LINEAGE_NOTIFY_DIR": "/tmp/old-notify",
+        "CLAUDE_CODE_SESSION_ID": "parent-001",
+        "CODEX_THREAD_ID": "x1",
+        "LINEAGE_BUILD": "oriole"
+      },
+      "child_self": {
+        "app": "borg1",
+        "id": "child-002",
+        "host": "devbox-1",
+        "cwd": "/home/alice/projects/api-wt"
+      },
+      "child_notify_dir": null,
+      "expected_env": {
+        "PATH": "/usr/bin:/bin",
+        "PROGRAM_LINEAGE_APP": "borg1",
+        "PROGRAM_LINEAGE_ID": "child-002",
+        "PROGRAM_LINEAGE_HOST": "devbox-1",
+        "PROGRAM_LINEAGE_CWD": "/home/alice/projects/api-wt",
+        "LINEAGE_BUILD": "oriole"
+      },
+      "name": "root_session_removes_everything_it_inherited",
+      "child_ancestors": null
+    },
+    {
+      "name": "nested_session_exports_its_ancestors_and_keeps_its_own_variable",
+      "inherited_env": {
+        "PATH": "/usr/bin:/bin",
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c1",
+        "CLAUDE_CODE_SESSION_ID": "c1",
+        "BORG1_SESSION_ID": "b1"
+      },
+      "child_self": {
+        "app": "borg1",
+        "id": "b1"
+      },
+      "child_ancestors": "claude-code:c1",
+      "child_notify_dir": "/tmp/new-notify",
+      "expected_env": {
+        "PATH": "/usr/bin:/bin",
+        "BORG1_SESSION_ID": "b1",
+        "PROGRAM_LINEAGE_APP": "borg1",
+        "PROGRAM_LINEAGE_ID": "b1",
+        "PROGRAM_LINEAGE_ANCESTORS": "claude-code:c1",
+        "PROGRAM_LINEAGE_NOTIFY_DIR": "/tmp/new-notify"
+      }
+    }
+  ]
 }

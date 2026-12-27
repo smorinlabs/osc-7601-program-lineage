@@ -23,6 +23,11 @@
 
 set -eu
 
+# app:variable for each agent that exports its own session ID (SPEC.md 10.7).
+KNOWN_AGENTS="claude-code:CLAUDE_CODE_SESSION_ID codex:CODEX_THREAD_ID opencode:OPENCODE_SESSION_ID muse:MUSE_SESSION_ID pi:PI_SESSION_ID antigravity:ANTIGRAVITY_CONVERSATION_ID borg1:BORG1_SESSION_ID"
+MAX_ANCESTORS=4096
+_sid=""
+
 b64_encode() {
     # Standard RFC 4648 Base64 on a single line.
     printf '%s' "$1" | base64 | tr -d '\r\n'
@@ -108,7 +113,7 @@ emit_osc_body() {
     if [ -n "$_tok" ] && validate_auth_token "$_tok"; then
         _pre="pid=${_pid}:time=${_time}:${_body}"
         # Pipe token via stdin so it never appears in process argv.
-        _mac=$(printf '%s:%s' "$_pre" "$_tok" | sha256_hex_stdin)
+        _mac=$(printf '%s:%s' "$_pre" "$_tok" | sha256_hex_stdin) || return 1
         _seq=$(printf '\033]7602;%s:mac=%s\033\\' "$_pre" "$_mac")
     else
         _seq=$(printf '\033]7601;%s\033\\' "$_body")
@@ -138,31 +143,45 @@ build_session_json() {
 }
 
 write_edge_record() {
+    # Fails only when the edge could be stored in neither place.
     _json=$1
     _notify_dir=$2
     _ledger_path=$3
     _pid=$4
     _ts_ms=$5
 
+    _stored=0
     if [ -n "$_notify_dir" ] && [ -d "$_notify_dir" ]; then
         _stem="${_ts_ms}-${_pid}-$$"
         _tmp="${_notify_dir}/.tmp-${_stem}"
         _dst="${_notify_dir}/${_stem}.json"
-        (umask 077 && printf '%s\n' "$_json" > "$_tmp")
-        mv "$_tmp" "$_dst"
+        if { (umask 077 && printf '%s\n' "$_json" > "$_tmp") && mv "$_tmp" "$_dst"; } 2>/dev/null; then
+            _stored=1
+        else
+            rm -f "$_tmp" 2>/dev/null || :
+        fi
     fi
 
     if [ -n "$_ledger_path" ]; then
         _ldir=$(dirname "$_ledger_path")
-        (umask 077 && mkdir -p "$_ldir" && printf '%s\n' "$_json" >> "$_ledger_path")
+        if { (umask 077 && mkdir -p "$_ldir" && printf '%s\n' "$_json" >> "$_ledger_path"); } 2>/dev/null; then
+            _stored=1
+        fi
     fi
+
+    [ "$_stored" -eq 1 ]
 }
 
 scrub_lineage_env() {
-    # Unset every PROGRAM_LINEAGE_* variable and OSC7602_TOKEN in the current shell.
+    # Unset every PROGRAM_LINEAGE_* variable, every other agent's session variable, and
+    # OSC7602_TOKEN in the current shell.
     _vars=$(env | awk -F= '/^PROGRAM_LINEAGE_/ {print $1}')
     for _v in $_vars; do
         unset "$_v"
+    done
+    for _agent in $KNOWN_AGENTS; do
+        eval "_sid=\${${_agent#*:}:-}"
+        [ "$_sid" = "$ID" ] || unset "${_agent#*:}"
     done
     unset OSC7602_TOKEN 2>/dev/null || true
 }
@@ -179,7 +198,7 @@ APP="" ; ID="" ; HOST="" ; MACHINE="" ; CWD="" ; LOG="" ; AT=""
 PARENT_APP="" ; PARENT_ID="" ; PARENT_REL="" ; PARENT_AT=""
 PARENT_HOST="" ; PARENT_MACHINE="" ; PARENT_CWD="" ; PARENT_LOG=""
 CHILD_APP="" ; CHILD_ID="" ; CHILD_HOST="" ; CHILD_MACHINE="" ; CHILD_CWD="" ; CHILD_LOG=""
-REL="" ; NO_PARENT=0
+REL="" ; NO_PARENT=0 ; ANCESTORS=""
 NOTIFY_DIR="${PROGRAM_LINEAGE_NOTIFY_DIR:-}"
 LEDGER_PATH=""
 PID_VAL="$$"
@@ -230,34 +249,115 @@ if [ -z "$LEDGER_PATH" ]; then
     LEDGER_PATH="${_xdg}/program-lineage/edges.jsonl"
 fi
 
-resolve_parent_from_env() {
+valid_ancestors() {
+    # Entries are separated by "," or, when their order is unknown, by "|".
+    [ -n "$1" ] && [ "${#1}" -le "$MAX_ANCESTORS" ] || return 1
+    case "$1" in
+        *[!A-Za-z0-9_.+:,\|-]*) return 1 ;;
+    esac
+    case ",$(printf '%s' "$1" | tr '|' ',')," in
+        *,,*) return 1 ;;
+    esac
+    _old_ifs=$IFS
+    IFS=',|'
+    # shellcheck disable=SC2086 # split on purpose; the characters checked above cannot glob
+    set -- $1
+    IFS=$_old_ifs
+    for _entry in "$@"; do
+        case "$_entry" in
+            *:*) ;;
+            *) return 1 ;;
+        esac
+        validate_token_chars "${_entry%%:*}" 32 && validate_token_chars "${_entry#*:}" 128 || return 1
+    done
+}
+
+drop_own_session() {
+    # Prints chain $1 without this session, so it is never its own ancestor.
+    printf '%s\n' "$1" | awk -v own="$ID" '{
+        n = split($0, entries, ",")
+        for (i = 1; i <= n; i++) {
+            kept = ""
+            m = split(entries[i], sessions, "|")
+            for (j = 1; j <= m; j++) {
+                id = sessions[j]
+                sub(/^[^:]*:/, "", id)
+                if (id != own) kept = kept (kept == "" ? "" : "|") sessions[j]
+            }
+            if (kept != "") out = out (out == "" ? "" : ",") kept
+        }
+        print out
+    }'
+}
+
+find_inherited_chain() {
+    # Sets CHAIN to every session visible in the environment, outermost first
+    # (SPEC.md 10.5). Its last entry is the current session.
+    CHAIN=""
+    _ambient_id=""
+    if validate_token_chars "${PROGRAM_LINEAGE_APP:-}" 32 && validate_token_chars "${PROGRAM_LINEAGE_ID:-}" 128; then
+        _ambient_id=$PROGRAM_LINEAGE_ID
+        ! valid_ancestors "${PROGRAM_LINEAGE_ANCESTORS:-}" || CHAIN="${PROGRAM_LINEAGE_ANCESTORS},"
+        CHAIN="${CHAIN}${PROGRAM_LINEAGE_APP}:${_ambient_id}"
+    fi
+    _inner=""
+    for _agent in $KNOWN_AGENTS; do
+        eval "_sid=\${${_agent#*:}:-}"
+        validate_token_chars "$_sid" 128 && [ "$_sid" != "$_ambient_id" ] || continue
+        _inner="${_inner:+${_inner}|}${_agent%%:*}:${_sid}"
+    done
+    [ -z "$_inner" ] || CHAIN="${CHAIN:+${CHAIN},}${_inner}"
+    [ -z "$CHAIN" ] || CHAIN=$(drop_own_session "$CHAIN")
+}
+
+take_parent_locators() {
+    # Reads the parent's optional fields from the variables starting with $1. Inherited
+    # values that break the grammar count as unset.
+    eval "PARENT_AT=\${$1AT:-} PARENT_HOST=\${$1HOST:-} PARENT_MACHINE=\${$1MACHINE:-} PARENT_CWD=\${$1CWD:-} PARENT_LOG=\${$1LOG:-}"
+    validate_token_chars "$PARENT_AT" 128 || PARENT_AT=""
+    validate_host_chars "$PARENT_HOST" || PARENT_HOST=""
+    validate_token_chars "$PARENT_MACHINE" 128 || PARENT_MACHINE=""
+    ! has_ctrl "$PARENT_CWD" || PARENT_CWD=""
+    ! has_ctrl "$PARENT_LOG" || PARENT_LOG=""
+}
+
+resolve_lineage_from_env() {
+    # Sets PARENT_* and ANCESTORS (SPEC.md 10.4 and 10.6).
     [ "$NO_PARENT" -eq 1 ] && return 0
+    find_inherited_chain
+    _current=${CHAIN##*,}
     if [ -n "$PARENT_APP" ] && [ -n "$PARENT_ID" ]; then
         [ -n "$PARENT_REL" ] || PARENT_REL="${REL:-spawn}"
+    elif [ "${PROGRAM_LINEAGE_PARENT:-}" = "none" ]; then
         return 0
-    fi
-    if [ "${PROGRAM_LINEAGE_PARENT:-}" = "none" ]; then
-        return 0
-    fi
-    if [ -n "${PROGRAM_LINEAGE_PARENT_APP:-}" ] && [ -n "${PROGRAM_LINEAGE_PARENT_ID:-}" ]; then
+    elif validate_token_chars "${PROGRAM_LINEAGE_PARENT_APP:-}" 32 && validate_token_chars "${PROGRAM_LINEAGE_PARENT_ID:-}" 128; then
         PARENT_APP=$PROGRAM_LINEAGE_PARENT_APP
         PARENT_ID=$PROGRAM_LINEAGE_PARENT_ID
         PARENT_REL=${PROGRAM_LINEAGE_PARENT_REL:-spawn}
-        PARENT_AT=${PROGRAM_LINEAGE_PARENT_AT:-}
-        PARENT_HOST=${PROGRAM_LINEAGE_PARENT_HOST:-}
-        PARENT_MACHINE=${PROGRAM_LINEAGE_PARENT_MACHINE:-}
-        PARENT_CWD=${PROGRAM_LINEAGE_PARENT_CWD:-}
-        PARENT_LOG=${PROGRAM_LINEAGE_PARENT_LOG:-}
-    elif [ -n "${PROGRAM_LINEAGE_APP:-}" ] && [ -n "${PROGRAM_LINEAGE_ID:-}" ]; then
-        PARENT_APP=$PROGRAM_LINEAGE_APP
-        PARENT_ID=$PROGRAM_LINEAGE_ID
-        PARENT_REL="spawn"
-        PARENT_AT=${PROGRAM_LINEAGE_AT:-}
-        PARENT_HOST=${PROGRAM_LINEAGE_HOST:-}
-        PARENT_MACHINE=${PROGRAM_LINEAGE_MACHINE:-}
-        PARENT_CWD=${PROGRAM_LINEAGE_CWD:-}
-        PARENT_LOG=${PROGRAM_LINEAGE_LOG:-}
+        validate_rel_chars "$PARENT_REL" || PARENT_REL=spawn
+        take_parent_locators PROGRAM_LINEAGE_PARENT_
+    else
+        ANCESTORS=$CHAIN
+        case "$_current" in
+            '' | *'|'*) ;; # no session, or several in an unknown order: never guess
+            *)
+                PARENT_APP=${_current%%:*}
+                PARENT_ID=${_current#*:}
+                PARENT_REL="spawn"
+                if [ "$PARENT_ID" = "${PROGRAM_LINEAGE_ID:-}" ]; then
+                    take_parent_locators PROGRAM_LINEAGE_
+                fi
+                ;;
+        esac
     fi
+    if [ -n "$PARENT_APP" ]; then
+        # An explicit parent elsewhere has a different chain, which is not known here.
+        ANCESTORS="${PARENT_APP}:${PARENT_ID}"
+        [ "$_current" != "$ANCESTORS" ] || ANCESTORS=$CHAIN
+    fi
+    while [ "${#ANCESTORS}" -gt "$MAX_ANCESTORS" ]; do
+        ANCESTORS=${ANCESTORS#*,}
+    done
 }
 
 build_set_body() {
@@ -331,26 +431,32 @@ case "$CMD" in
         _pjson=$(build_session_json "$PARENT_APP" "$PARENT_ID" "$PARENT_AT" "$PARENT_HOST" "$PARENT_MACHINE" "$PARENT_CWD" "$PARENT_LOG")
         _cjson=$(build_session_json "$APP" "$ID" "" "$HOST" "$MACHINE" "$CWD" "$LOG")
         _edge="{\"v\":1,\"ts_ms\":${TS_MS},\"rel\":\"${_prel}\",\"parent\":${_pjson},\"child\":${_cjson}}"
-        write_edge_record "$_edge" "$NOTIFY_DIR" "$LEDGER_PATH" "$PID_VAL" "$TS_MS"
+        write_edge_record "$_edge" "$NOTIFY_DIR" "$LEDGER_PATH" "$PID_VAL" "$TS_MS" || {
+            printf 'lineage-wrap: could not record the parent link\n' >&2
+            exit 1
+        }
         ;;
     exec)
         [ $# -gt 0 ] || { printf 'lineage-wrap exec: missing command after --\n' >&2; exit 2; }
-        resolve_parent_from_env
+        resolve_lineage_from_env
         _saved_tok=${OSC7602_TOKEN:-}
         _saved_notify=$NOTIFY_DIR
 
         _body=$(build_set_body)
-        OSC7602_TOKEN=$_saved_tok emit_osc_body "$_body" "$PID_VAL" "$TIME_VAL" "$OUT_PATH"
+        # From here on, a failure to report lineage must never stop the command or change
+        # its exit code (SPEC.md 11.1).
+        (OSC7602_TOKEN=$_saved_tok emit_osc_body "$_body" "$PID_VAL" "$TIME_VAL" "$OUT_PATH") 2>/dev/null || :
 
         if [ -n "$PARENT_APP" ] && [ -n "$PARENT_ID" ]; then
             _prel=${PARENT_REL:-spawn}
             _pjson=$(build_session_json "$PARENT_APP" "$PARENT_ID" "$PARENT_AT" "$PARENT_HOST" "$PARENT_MACHINE" "$PARENT_CWD" "$PARENT_LOG")
             _cjson=$(build_session_json "$APP" "$ID" "" "$HOST" "$MACHINE" "$CWD" "$LOG")
             _edge="{\"v\":1,\"ts_ms\":${TS_MS},\"rel\":\"${_prel}\",\"parent\":${_pjson},\"child\":${_cjson}}"
-            write_edge_record "$_edge" "$_saved_notify" "$LEDGER_PATH" "$PID_VAL" "$TS_MS"
+            write_edge_record "$_edge" "$_saved_notify" "$LEDGER_PATH" "$PID_VAL" "$TS_MS" ||
+                printf 'lineage-wrap: could not record the parent link; running the command anyway\n' >&2
         fi
 
-        # Scrub all inherited PROGRAM_LINEAGE_* and OSC7602_TOKEN before invoking child.
+        # Scrub inherited lineage, other agents' session variables, and OSC7602_TOKEN.
         scrub_lineage_env
         export PROGRAM_LINEAGE_APP="$APP"
         export PROGRAM_LINEAGE_ID="$ID"
@@ -359,6 +465,7 @@ case "$CMD" in
         [ -n "$CWD" ]     && export PROGRAM_LINEAGE_CWD="$CWD"
         [ -n "$LOG" ]     && export PROGRAM_LINEAGE_LOG="$LOG"
         [ -n "$AT" ]      && export PROGRAM_LINEAGE_AT="$AT"
+        [ -n "$ANCESTORS" ] && export PROGRAM_LINEAGE_ANCESTORS="$ANCESTORS"
 
         set +e
         "$@"
@@ -367,7 +474,7 @@ case "$CMD" in
 
         _end_time=$(date +%s)
         [ "$_end_time" -ge "$TIME_VAL" ] || _end_time=$TIME_VAL
-        OSC7602_TOKEN=$_saved_tok emit_osc_body "op=clear" "$PID_VAL" "$_end_time" "$OUT_PATH"
+        (OSC7602_TOKEN=$_saved_tok emit_osc_body "op=clear" "$PID_VAL" "$_end_time" "$OUT_PATH") 2>/dev/null || :
         exit "$_rc"
         ;;
     *)
