@@ -117,6 +117,19 @@ validate_auth_token() {
     return 0
 }
 
+check_option() {
+    # Stops the script when option $1 was given a value $3 that is not a valid $2.
+    [ -n "$3" ] || return 0
+    case "$2" in
+        app) validate_token_chars "$3" 32 ;;
+        token) validate_token_chars "$3" 128 ;;
+        host) validate_host_chars "$3" ;;
+        path) valid_path "$3" ;;
+        rel) validate_rel_chars "$3" ;;
+        number) case "$3" in 0* | *[!0123456789]*) false ;; esac ;;
+    esac || { printf 'lineage-wrap: invalid %s\n' "$1" >&2; exit 1; }
+}
+
 emit_osc_body() {
     _lw_body=$1
     _lw_pid=$2
@@ -256,6 +269,34 @@ while [ $# -gt 0 ]; do
         *) printf 'lineage-wrap: unknown option: %s\n' "$1" >&2; exit 2 ;;
     esac
 done
+
+check_option --app app "$_LW_APP"
+check_option --id token "$_LW_ID"
+check_option --host host "$_LW_HOST"
+check_option --machine token "$_LW_MACHINE"
+check_option --cwd path "$_LW_CWD"
+check_option --log path "$_LW_LOG"
+check_option --at token "$_LW_AT"
+check_option --rel rel "$_LW_REL"
+if [ "$_LW_CMD" != "exec" ] || [ "$_LW_NO_PARENT" -eq 0 ]; then # exec --no-parent ignores these
+    check_option --parent-app app "$_LW_PARENT_APP"
+    check_option --parent-id token "$_LW_PARENT_ID"
+    check_option --parent-rel rel "$_LW_PARENT_REL"
+    check_option --parent-at token "$_LW_PARENT_AT"
+    check_option --parent-host host "$_LW_PARENT_HOST"
+    check_option --parent-machine token "$_LW_PARENT_MACHINE"
+    check_option --parent-cwd path "$_LW_PARENT_CWD"
+    check_option --parent-log path "$_LW_PARENT_LOG"
+fi
+check_option --child-app app "$_LW_CHILD_APP"
+check_option --child-id token "$_LW_CHILD_ID"
+check_option --child-host host "$_LW_CHILD_HOST"
+check_option --child-machine token "$_LW_CHILD_MACHINE"
+check_option --child-cwd path "$_LW_CHILD_CWD"
+check_option --child-log path "$_LW_CHILD_LOG"
+check_option --pid number "$_LW_PID_VAL"
+check_option --time number "$_LW_TIME_VAL"
+check_option --ts-ms number "$_LW_TS_MS"
 
 [ -n "$_LW_TIME_VAL" ] || _LW_TIME_VAL=$(date +%s)
 [ -n "$_LW_TS_MS" ] || _LW_TS_MS="${_LW_TIME_VAL}000"
@@ -408,7 +449,7 @@ resolve_lineage_from_env() {
     while [ "${#_LW_ANCESTORS}" -gt "$_LW_MAX_ANCESTORS" ]; do
         case "$_LW_ANCESTORS" in
             *,*) _LW_ANCESTORS=${_LW_ANCESTORS#*,} ;;
-            *) _LW_ANCESTORS="" ;; # only an invalid --parent-id is this long; rejected later
+            *) _LW_ANCESTORS="" ;; # cannot happen with valid IDs; never loop forever
         esac
     done
 }
@@ -417,27 +458,14 @@ build_set_body() {
     validate_token_chars "$_LW_APP" 32 || { printf 'lineage-wrap: invalid --app\n' >&2; exit 1; }
     validate_token_chars "$_LW_ID" 128 || { printf 'lineage-wrap: invalid --id\n' >&2; exit 1; }
     _lw_b="op=set:app=${_LW_APP}:id=${_LW_ID}"
-    if [ -n "$_LW_HOST" ]; then
-        validate_host_chars "$_LW_HOST" || { printf 'lineage-wrap: invalid --host\n' >&2; exit 1; }
-        _lw_b="${_lw_b}:host=${_LW_HOST}"
-    fi
-    if [ -n "$_LW_MACHINE" ]; then
-        validate_token_chars "$_LW_MACHINE" 128 || { printf 'lineage-wrap: invalid --machine\n' >&2; exit 1; }
-        _lw_b="${_lw_b}:machine=${_LW_MACHINE}"
-    fi
-    if [ -n "$_LW_CWD" ]; then
-        valid_path "$_LW_CWD" || { printf 'lineage-wrap: invalid --cwd\n' >&2; exit 1; }
-        _lw_b="${_lw_b}:cwd=$(b64_encode "$_LW_CWD")"
-    fi
-    if [ -n "$_LW_LOG" ]; then
-        valid_path "$_LW_LOG" || { printf 'lineage-wrap: invalid --log\n' >&2; exit 1; }
-        _lw_b="${_lw_b}:log=$(b64_encode "$_LW_LOG")"
-    fi
+    [ -n "$_LW_HOST" ] && _lw_b="${_lw_b}:host=${_LW_HOST}"
+    [ -n "$_LW_MACHINE" ] && _lw_b="${_lw_b}:machine=${_LW_MACHINE}"
+    [ -n "$_LW_CWD" ] && _lw_b="${_lw_b}:cwd=$(b64_encode "$_LW_CWD")"
+    [ -n "$_LW_LOG" ] && _lw_b="${_lw_b}:log=$(b64_encode "$_LW_LOG")"
     if [ -n "$_LW_PARENT_APP" ] || [ -n "$_LW_PARENT_ID" ]; then
         _lw_prel=${_LW_PARENT_REL:-${_LW_REL:-spawn}}
         validate_token_chars "$_LW_PARENT_APP" 32 || { printf 'lineage-wrap: invalid --parent-app\n' >&2; exit 1; }
         validate_token_chars "$_LW_PARENT_ID" 128 || { printf 'lineage-wrap: invalid --parent-id\n' >&2; exit 1; }
-        validate_rel_chars "$_lw_prel" || { printf 'lineage-wrap: invalid --parent-rel\n' >&2; exit 1; }
         _lw_b="${_lw_b}:parent_app=${_LW_PARENT_APP}:parent_id=${_LW_PARENT_ID}:rel=${_lw_prel}"
         [ -n "$_LW_PARENT_AT" ] && _lw_b="${_lw_b}:parent_at=${_LW_PARENT_AT}"
         [ -n "$_LW_PARENT_HOST" ] && _lw_b="${_lw_b}:parent_host=${_LW_PARENT_HOST}"

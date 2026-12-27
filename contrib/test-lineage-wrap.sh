@@ -360,6 +360,45 @@ else
     done
 fi
 
+# Every option with a grammar is checked, and nothing is written when one is invalid.
+_bad_log="${TMPDIR_TEST}/bad-options"
+rejects() {
+    _rc=0
+    _msg=$(sh "$WRAP" "$@" --ledger "$_bad_log" --out "$_bad_log" 2>&1) || _rc=$?
+    for _last in "$@"; do :; done
+    assert_eq "rejects_$1_${_option}_${_last}" "${_rc}:${_msg}" "1:lineage-wrap: invalid ${_option}"
+}
+_long=$(printf '%0254d' 1)
+while read -r _option _value; do
+    [ "$_value" != LONG ] || _value=$_long
+    rejects emit-set --app borg1 --id b1 --parent-app codex --parent-id x1 "$_option" "$_value"
+    rejects emit-spawn --app borg1 --id b1 --child-app codex --rel spawn "$_option" "$_value"
+    rejects record-edge --app borg1 --id b1 --parent-app codex --parent-id x1 "$_option" "$_value"
+done << 'OPTIONS'
+--host bad host
+--machine a:b
+--at x:op=clear
+--rel Bad
+--parent-rel Bad
+--parent-at x:op=clear
+--parent-host LONG
+--parent-machine a b
+--child-id x:op=clear
+--child-host bad host
+--child-machine a b
+--pid 0
+--time 12x
+--ts-ms abc
+--ts-ms 007
+OPTIONS
+_option=--parent-host
+_rc=0
+_msg=$(sh "$WRAP" exec --app borg1 --id b1 --parent-app codex --parent-id x1 --parent-host 'bad host' \
+    --ledger "$_bad_log" --out "$_bad_log" -- echo ran 2>&1) || _rc=$?
+assert_eq "exec_rejects_invalid_parent_host" "${_rc}:${_msg}" "1:lineage-wrap: invalid --parent-host"
+[ ! -e "$_bad_log" ] || { printf 'FAIL [invalid_options_write_nothing]\n' >&2; exit 1; }
+printf 'PASS [invalid_options_write_nothing]\n'
+
 # 13. record-edge: recording is the whole job, so a failure is still reported.
 if sh "$WRAP" record-edge --app borg1 --id b1 --parent-app claude-code --parent-id c1 --rel spawn \
     --ledger "$BLOCKER/edges.jsonl" 2>/dev/null; then
