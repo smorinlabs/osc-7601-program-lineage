@@ -405,6 +405,14 @@ fn lineage_edge_vectors_dropbox_and_ledger() {
     let read_back = read_ledger_edges(&ledger).unwrap();
     assert_eq!(read_back, vec![good_edge.clone()]);
 
+    // A line that is not UTF-8, for example cut short by a full disk, hides no other edge.
+    let mut bytes = std::fs::read(&ledger).unwrap();
+    bytes.extend_from_slice(b"{\"v\":1,\"cwd\":\"/work/\xff\"}\n\n");
+    std::fs::write(&ledger, bytes).unwrap();
+    append_ledger_edge(&ledger, &good_edge).unwrap();
+    let read_back = read_ledger_edges(&ledger).unwrap();
+    assert_eq!(read_back, vec![good_edge.clone(), good_edge.clone()]);
+
     // Convert edge to parent ChildLinked record.
     let linked = good_edge.to_child_linked(Some("call_01".to_string()));
     linked.validate().unwrap();
