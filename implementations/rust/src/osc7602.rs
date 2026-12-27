@@ -1,4 +1,4 @@
-//! **OSC 7602** (*Authenticated Program Lineage Protocol*, rev 0.1) companion
+//! **OSC 7602** (*Authenticated Program Lineage Protocol*, rev 0.2) companion
 //! encoder, constant-time SHA-256 verifier, automatic `7602 -> 7601` emitter,
 //! and terminal-side pane lock-on-verify state machine.
 

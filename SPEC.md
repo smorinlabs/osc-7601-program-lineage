@@ -1,7 +1,7 @@
 # Program Lineage Protocol (`OSC 7601`)
 
-**Revision:** `0.1` (Draft)  
-**Date:** `2026-11-27`  
+**Revision:** `0.2` (Draft)  
+**Date:** `2026-12-27`  
 **Status:** Open Draft Proposal  
 **Companion Specification:** [`SPEC-7602.md`](SPEC-7602.md) (*Authenticated Program Lineage — `OSC 7602`*)
 
@@ -12,10 +12,23 @@
 The **Program Lineage Protocol** defines a minimal, program-agnostic way for interactive terminal programs, coding agents, shells, editors, and workflow tools to **declare their session identity**, **propagate parent provenance across process and terminal-tab boundaries**, and **record bidirectional parent↔child relationships** across:
 
 1. **Terminals and multiplexers** — via the **`OSC 7601`** escape sequence over the PTY.
-2. **Child processes and launchers** — via the **`LINEAGE_*`** environment variable contract and recommended CLI flags.
-3. **Parent and child session logs** — via an atomic parent dropbox (**`LINEAGE_NOTIFY_DIR`**), a user-local fallback ledger (**`$XDG_STATE_HOME/program-lineage/edges.jsonl`**), and canonical JSON schemas.
+2. **Child processes and launchers** — via the **`PROGRAM_LINEAGE_*`** environment variable contract and recommended CLI flags.
+3. **Parent and child session logs** — via an atomic parent dropbox (**`PROGRAM_LINEAGE_NOTIFY_DIR`**), a user-local fallback ledger (**`$XDG_STATE_HOME/program-lineage/edges.jsonl`**), and canonical JSON schemas.
 
 Like **OSC 7501** (*Program Status Protocol*), `OSC 7601` communicates **facts only** and leaves presentation (tab trees, badges, jump-to-parent shortcuts, session maps) entirely to the terminal or downstream tooling.
+
+### 1.1 Adopting Part of This Protocol
+
+Each part works alone. A program **MAY** implement any row below without the others:
+
+| Goal | Implement |
+|---|---|
+| Let the programs you start know which session started them | Sections 10.1, 10.4 and 10.6 |
+| Find out which session started you (scripts, build tools) | Section 10.5 |
+| Keep a durable record of parent links | Section 11 |
+| Show lineage live in a terminal | Sections 4–8 |
+
+There is one dependency: a session that exports the variables of Section 10.1 **MUST** also follow the cleanup rule of Section 10.4, because readers rely on it.
 
 ---
 
@@ -55,8 +68,8 @@ Every layer in this specification uses the same **Session Reference** and **Rela
 
 | Field | Required | Grammar / Format | Meaning |
 |---|---|---|---|
-| `app` | Yes | `[A-Za-z0-9_.+-]{1,32}` | Stable program identifier (same grammar as OSC 7501 `app`, e.g. `borg1`, `claude`, `codex`, `nvim`) |
-| `id` | Yes | `[A-Za-z0-9_.+-]{1,128}` | Program-native session identifier (e.g. UUIDv7, UUIDv4, ULID, `ses_...`) |
+| `app` | Yes | `[A-Za-z0-9_.+-]{1,32}` | Stable program identifier (same grammar as OSC 7501 `app`, e.g. `borg1`, `claude-code`, `codex`, `nvim`). Programs listed in Section 10.7 use the name given there |
+| `id` | Yes | `[A-Za-z0-9_.+-]{1,128}` | Program-native session identifier (e.g. UUIDv7, UUIDv4, ULID, `ses_...`). It **SHOULD** be unique across programs, because sessions are compared by `id` alone (Section 10.5) |
 | `rel` | On edges | `[a-z][a-z0-9_-]{0,31}` | Relationship from parent to child (standard values below; unknown valid tokens **MUST** be preserved) |
 | `at` | Optional | `[A-Za-z0-9_.+-]{1,128}` | Opaque checkpoint, sequence number, or message/turn ID in the parent where the branch or spawn occurred (e.g. `42`, `msg_019a`) |
 | `host` | Optional | `[A-Za-z0-9._-]{1,253}` | Human-readable machine hostname (DNS or local hostname, e.g. `devbox-1`) |
@@ -177,7 +190,7 @@ Feature detection is **optional** and follows OSC 7501:
    - full terminal reset (`RIS`, `ESC c`).
 3. **Preserved transitions:** Soft reset (`DECSTR`) and alternate-screen transitions **MUST NOT** clear the active session record.
 4. **Graph retention:** Terminals **MAY** retain observed `(parent -> child, rel)` edges from `op=set` and `op=spawn` in a bounded in-memory or persisted workspace graph even after a pane clears or closes.
-5. **Deduplication:** Multiple `op=set` and `op=spawn` reports describing the same `(parent.app, parent.id) -> (child.app, child.id)` edge **SHOULD** be merged idempotently (enriching missing optional locators rather than creating duplicate graph edges).
+5. **Deduplication:** Multiple `op=set` and `op=spawn` reports describing the same `parent.id -> child.id` edge **SHOULD** be merged idempotently (enriching missing optional locators rather than creating duplicate graph edges).
 
 ---
 
@@ -225,32 +238,37 @@ Every running session **SHOULD** export its *own* identity into child subprocess
 
 | Variable | Required | Value |
 |---|---|---|
-| `LINEAGE_APP` | Yes | Current session's `app` |
-| `LINEAGE_ID` | Yes | Current session's `id` |
-| `LINEAGE_HOST` | Optional | Current session's `host` |
-| `LINEAGE_MACHINE` | Optional | Current session's `machine` |
-| `LINEAGE_CWD` | Optional | Current session's `cwd` (raw UTF-8 path, *not* Base64) |
-| `LINEAGE_LOG` | Optional | Current session's `log` (raw UTF-8 path/URI, *not* Base64) |
-| `LINEAGE_AT` | Optional | Current checkpoint/sequence/turn in parent |
-| `LINEAGE_NOTIFY_DIR` | Optional | Live parent's private `0700` dropbox directory (Section 11) |
+| `PROGRAM_LINEAGE_APP` | Yes | Current session's `app` |
+| `PROGRAM_LINEAGE_ID` | Yes | Current session's `id` |
+| `PROGRAM_LINEAGE_HOST` | Optional | Current session's `host` |
+| `PROGRAM_LINEAGE_MACHINE` | Optional | Current session's `machine` |
+| `PROGRAM_LINEAGE_CWD` | Optional | Current session's `cwd` (raw UTF-8 path, *not* Base64) |
+| `PROGRAM_LINEAGE_LOG` | Optional | Current session's `log` (raw UTF-8 path/URI, *not* Base64) |
+| `PROGRAM_LINEAGE_AT` | Optional | Current checkpoint/sequence/turn in parent |
+| `PROGRAM_LINEAGE_NOTIFY_DIR` | Optional | Live parent's private `0700` dropbox directory (Section 11) |
+| `PROGRAM_LINEAGE_ANCESTORS` | Optional | The sessions above the current session, outermost first (Section 10.6) |
+
+A session that also exports a variable listed in Section 10.7 **MUST** give it the same value as `PROGRAM_LINEAGE_ID`. A subagent with its own session ID is an ordinary child session. A subagent that shares its parent's ID is the same session.
 
 ### 10.2 Explicit Launch-Time Parent Environment Variables
 
-When a launcher opens a child in a **new terminal tab/PTY** or wraps a program that does not yet accept `--parent` CLI flags, it sets explicit launch-time parent variables:
+When a launcher opens a child in a **new terminal tab/PTY**, or starts a program that follows this specification but does not yet accept `--parent` CLI flags, it sets explicit launch-time parent variables:
 
 | Variable | Required | Value |
 |---|---|---|
-| `LINEAGE_PARENT_APP` | Yes* | Parent's `app` |
-| `LINEAGE_PARENT_ID` | Yes* | Parent's `id` |
-| `LINEAGE_PARENT_REL` | Optional | Relationship `rel` (defaults to `spawn` if omitted) |
-| `LINEAGE_PARENT_AT` | Optional | Parent checkpoint `at` |
-| `LINEAGE_PARENT_HOST` | Optional | Parent's `host` |
-| `LINEAGE_PARENT_MACHINE` | Optional | Parent's `machine` |
-| `LINEAGE_PARENT_CWD` | Optional | Parent's `cwd` |
-| `LINEAGE_PARENT_LOG` | Optional | Parent's `log` |
-| `LINEAGE_PARENT` | Opt-out only | Literal `none` suppresses all ambient env parent inheritance |
+| `PROGRAM_LINEAGE_PARENT_APP` | Yes* | Parent's `app` |
+| `PROGRAM_LINEAGE_PARENT_ID` | Yes* | Parent's `id` |
+| `PROGRAM_LINEAGE_PARENT_REL` | Optional | Relationship `rel` (defaults to `spawn` if omitted) |
+| `PROGRAM_LINEAGE_PARENT_AT` | Optional | Parent checkpoint `at` |
+| `PROGRAM_LINEAGE_PARENT_HOST` | Optional | Parent's `host` |
+| `PROGRAM_LINEAGE_PARENT_MACHINE` | Optional | Parent's `machine` |
+| `PROGRAM_LINEAGE_PARENT_CWD` | Optional | Parent's `cwd` |
+| `PROGRAM_LINEAGE_PARENT_LOG` | Optional | Parent's `log` |
+| `PROGRAM_LINEAGE_PARENT` | Opt-out only | Literal `none` suppresses all ambient env parent inheritance |
 
-*\*When `LINEAGE_PARENT_APP` or `LINEAGE_PARENT_ID` is set, both **MUST** be present and valid for an explicit parent env override to take effect.*
+*\*When `PROGRAM_LINEAGE_PARENT_APP` or `PROGRAM_LINEAGE_PARENT_ID` is set, both **MUST** be present and valid for an explicit parent env override to take effect.*
+
+A launcher **MUST NOT** set these variables for a program that is not known to follow this specification. Such a program passes them on unchanged, so the next session to start inside it would record the launcher as its parent and skip the program in between. The launcher records the edge itself instead (Section 11, Layer 2).
 
 ### 10.3 Recommended CLI Flags
 
@@ -265,23 +283,113 @@ Native programs **SHOULD** support the following CLI flags:
 | `--parent-machine <id>` | Parent stable machine ID |
 | `--parent-cwd <path>` | Parent working directory |
 | `--parent-log <path>` | Parent log path or URI |
-| `--no-parent` | Explicitly start a root session with no parent (ignores `LINEAGE_*` env) |
+| `--no-parent` | Explicitly start a root session with no parent (ignores `PROGRAM_LINEAGE_*` env) |
 | `--session-id <id>` | Pin the child's session ID upfront (enables launchers to know `child_id` before launch) |
 
 ### 10.4 Precedence & Scrub-All Invariant (CRITICAL)
 
 At session startup, resolve parent provenance in strict descending precedence:
 
-1. **Opt-out:** `--no-parent` (or `LINEAGE_PARENT=none` when no `--parent` flag is passed) → **no parent**.
+1. **Opt-out:** `--no-parent` (or `PROGRAM_LINEAGE_PARENT=none` when no `--parent` flag is passed) → **no parent**.
 2. **CLI flags:** `--parent` (+ `--parent-*`).
-3. **Explicit parent env:** `LINEAGE_PARENT_APP` + `LINEAGE_PARENT_ID` (+ `LINEAGE_PARENT_*`).
-4. **Inherited ambient self env:** `LINEAGE_APP` + `LINEAGE_ID` (+ `LINEAGE_*`), with default `rel = "spawn"`.
+3. **Explicit parent env:** `PROGRAM_LINEAGE_PARENT_APP` + `PROGRAM_LINEAGE_PARENT_ID` (+ `PROGRAM_LINEAGE_PARENT_*`).
+4. **Current session:** the session found by Section 10.5, with default `rel = "spawn"`. If Section 10.5 finds several sessions in an unknown order, no parent is recorded.
 5. **None:** Root session.
 
-**Scrub-all invariant:** Before spawning *any* subprocess (shell tool, hook, plugin, child process), a program **MUST** remove **all** inherited `LINEAGE_*` variables (including `LINEAGE_PARENT*`, `LINEAGE_NOTIFY_DIR`, and all ambient `LINEAGE_*`), and then inject only its *own* fresh ambient `LINEAGE_*` variables (plus its own `LINEAGE_NOTIFY_DIR`, if used). This guarantees:
-- one-shot `LINEAGE_PARENT_*` values never leak to grandchildren,
-- stale grandparent fields (e.g. `LINEAGE_LOG` from a grandparent when the child is ephemeral) never leak, and
-- a child's `LINEAGE_NOTIFY_DIR` belongs strictly to the immediate parent.
+Inherited values that do not match the grammar in Section 3 **MUST** be treated as unset. A session **MUST NOT** record itself as its own parent, for example when it is resumed from inside itself. An explicit parent that names the session itself is ignored, as if it had not been given. If the declared session (Section 10.5) is the session itself and there is no undeclared session, no parent is recorded. An entry of an inherited `PROGRAM_LINEAGE_ANCESTORS` never becomes the parent.
+
+**Scrub-all invariant:** Before spawning *any* subprocess (shell tool, hook, plugin, child process), a program **that has its own session** **MUST**, after resolving its parent and ancestors:
+
+1. remove **all** inherited `PROGRAM_LINEAGE_*` variables (including `PROGRAM_LINEAGE_PARENT*`, `PROGRAM_LINEAGE_NOTIFY_DIR`, and `PROGRAM_LINEAGE_ANCESTORS`),
+2. remove every variable listed in Section 10.7, except one that holds this session's own `id`, and
+3. inject only its *own* fresh ambient `PROGRAM_LINEAGE_*` variables (plus its own `PROGRAM_LINEAGE_NOTIFY_DIR`, if used).
+
+This guarantees:
+- one-shot `PROGRAM_LINEAGE_PARENT_*` values never leak to grandchildren,
+- stale grandparent fields (e.g. `PROGRAM_LINEAGE_LOG` from a grandparent when the child is ephemeral) never leak,
+- an inherited `PROGRAM_LINEAGE_NOTIFY_DIR` never belongs to a session further out than the declared session (Section 10.5), and
+- a Section 10.7 variable that is still set was set by a session further in, which is what makes Section 10.5 reliable.
+
+Only names that start with `PROGRAM_LINEAGE_` belong to this specification. Other `LINEAGE_*` variables **MUST** be left alone: LineageOS, for example, exports `LINEAGE_BUILD`.
+
+**Programs without a session of their own** (scripts, build tools, shells, most launchers) **MUST NOT** apply this rule. They **SHOULD** pass `PROGRAM_LINEAGE_*` and the Section 10.7 variables through unchanged. Otherwise the lineage ends at the first build script.
+
+### 10.5 Finding the Current Session
+
+A script or tool with no session of its own uses these steps to find the session that started it. A new session uses the same steps to find its parent (Section 10.4, step 4).
+
+1. Read `PROGRAM_LINEAGE_APP` and `PROGRAM_LINEAGE_ID`. If both are valid, they name the **declared** session.
+2. Read each variable listed in Section 10.7. Ignore values that are empty, invalid, or equal to the declared session's `id`. A new session that is looking for its parent also ignores values equal to its own `id`. Those that remain name **undeclared** sessions: agents that do not follow this specification. Variables that hold the same value name one session, which takes the first matching `app` in the Section 10.7 table.
+3. Choose by the number of undeclared sessions:
+
+| Undeclared sessions | Current session |
+|---|---|
+| None | The declared session. If there is none, the program was not started by a known session |
+| One | The undeclared session. The declared session, if any, is further out |
+| Several | Unknown. Readers that report a session **MUST** report all of them, and **MUST NOT** pick one by a fixed order |
+
+For example, when Claude Code follows this specification and Codex does not, a script sees:
+
+| Nesting | Variables the script sees | Current session |
+|---|---|---|
+| Claude Code `c1` starts Codex `x1` | `PROGRAM_LINEAGE_ID=c1`, `CODEX_THREAD_ID=x1` | Codex `x1` |
+| Codex `x1` starts Claude Code `c1` | `PROGRAM_LINEAGE_ID=c1`, `PROGRAM_LINEAGE_ANCESTORS=codex:x1` | Claude Code `c1` |
+
+Two cases stay invisible. A session cannot remove the variable of an agent that is missing from its copy of Section 10.7. And an agent that starts itself without following this specification overwrites its own variable, so the outer session is lost.
+
+Two references with the same `id` name the same session, even if their `app` differs. For example, `claude:c1` from an older launcher is `claude-code:c1`.
+
+These variables are hints, not proof: any program between the session and the reader can change them.
+
+### 10.6 Ancestor List
+
+`PROGRAM_LINEAGE_ANCESTORS` lists the sessions above the current session, outermost first. It lets a script read the chain without opening any files, which matters in sandboxes that block the ledger (Section 11.1).
+
+```text
+ancestors = entry *( "," entry )
+entry     = session *( "|" session )     ; "|" joins sessions whose order is unknown
+session   = app ":" id
+```
+
+When Claude Code `c1` starts Codex `x1`, which starts Claude Code `c2`, and only Claude Code follows this specification, a script inside `c2` sees:
+
+```text
+PROGRAM_LINEAGE_ANCESTORS=claude-code:c1,codex:x1
+PROGRAM_LINEAGE_APP=claude-code
+PROGRAM_LINEAGE_ID=c2
+```
+
+**Sessions** that export the list build it from the environment they inherited:
+
+1. Start with the inherited `PROGRAM_LINEAGE_ANCESTORS`, add the declared session, then add the undeclared sessions as one entry (Section 10.5), in the order of the Section 10.7 table. Leave out this session itself.
+2. If the parent was given explicitly (Section 10.4, steps 2 and 3) and its `id` is not the current session's `id`, use only that parent. Its own ancestors are not known here.
+3. If there are no ancestors, or the session has opted out of having a parent, leave the variable unset.
+4. If the value is longer than `MAX_ANCESTORS_BYTES` (Section 13), drop entries from the outermost end until it fits.
+
+**Readers:**
+
+- **MUST** treat the list as possibly incomplete at its outermost end. Nothing marks missing sessions.
+- **MUST** ignore the whole list if any part is malformed, or if there is no declared session.
+- **MUST NOT** read any meaning into the order of sessions joined by `|`.
+- get the complete visible chain by adding the declared and undeclared sessions, as in step 1.
+
+### 10.7 Known Agents
+
+These agents export their own session ID, whether or not they follow this specification:
+
+| Agent | `app` | Variable |
+|---|---|---|
+| Claude Code | `claude-code` | `CLAUDE_CODE_SESSION_ID` |
+| Codex | `codex` | `CODEX_THREAD_ID` |
+| OpenCode | `opencode` | `OPENCODE_SESSION_ID` |
+| Muse | `muse` | `MUSE_SESSION_ID` |
+| Pi | `pi` | `PI_SESSION_ID` |
+| Antigravity | `antigravity` | `ANTIGRAVITY_CONVERSATION_ID` |
+| `borg1` | `borg1` | `BORG1_SESSION_ID` |
+
+To add an agent, open a pull request that names the variable and a version that sets it.
+
+`AI_AGENT` is a different thing. It is an [open proposal](https://github.com/agentsmd/agents.md/issues/136) for a variable that names the agent a command runs under, not the session. Programs **MUST NOT** use it as a session ID, and the cleanup rule does not remove it.
 
 ---
 
@@ -293,20 +401,30 @@ This specification standardizes **one canonical JSON edge record** delivered thr
 
 1. **Layer 1 — In-process creation (`/fork`, `/rewind`, built-in subagents):** The parent already owns its log writer and appends a `child_linked` record directly under its own lock and sequence counter.
 2. **Layer 2 — Launcher / pre-assigned `--session-id`:** When an external launcher (such as a cross-tab spinoff script) pre-generates `child_id` and passes `--session-id <child_id>`, it knows `child_id` immediately and notifies the parent (via Layer 3's dropbox and/or `OSC 7601 op=spawn`).
-3. **Layer 3 — Atomic file dropbox (`LINEAGE_NOTIFY_DIR`) + XDG edge ledger fallback:**
-   - **Live parent dropbox (`LINEAGE_NOTIFY_DIR`):**
-     - A live parent session creates a private directory (mode `0700`) scoped to that session or tool invocation and exports its absolute path as `LINEAGE_NOTIFY_DIR`.
-     - When a child session starts up and observes `LINEAGE_NOTIFY_DIR`, it atomically writes one JSON edge file (`<unique-id>.json`, mode `0600`, written to a temporary sibling file `.tmp-<unique-id>` and `rename(2)`d into place) into `LINEAGE_NOTIFY_DIR`.
-     - The parent drains `LINEAGE_NOTIFY_DIR` (on tool completion, periodic watch, and shutdown), validates each file, appends valid edges to its own log as `child_linked` records, and unlinks consumed files.
+3. **Layer 3 — Atomic file dropbox (`PROGRAM_LINEAGE_NOTIFY_DIR`) + XDG edge ledger fallback:**
+   - **Live parent dropbox (`PROGRAM_LINEAGE_NOTIFY_DIR`):**
+     - A live parent session creates a private directory (mode `0700`) scoped to that session or tool invocation and exports its absolute path as `PROGRAM_LINEAGE_NOTIFY_DIR`.
+     - An inherited dropbox belongs to the declared session (Section 10.5) or, if there is none, to the explicitly given parent. When a child session starts up and its parent owns the dropbox, it atomically writes one JSON edge file (`<unique-id>.json`, mode `0600`, written to a temporary sibling file `.tmp-<unique-id>` and `rename(2)`d into place) into `PROGRAM_LINEAGE_NOTIFY_DIR`.
+     - The parent drains `PROGRAM_LINEAGE_NOTIFY_DIR` (on tool completion, periodic watch, and shutdown), validates each file, appends valid edges to its own log as `child_linked` records, and unlinks consumed files.
      - **Dropbox validation rules for parents:**
        - Ignore dotfiles (`.tmp-*`) and subdirectories.
        - Reject symlinks (`O_NOFOLLOW` / `lstat`) and files exceeding `8192` bytes.
-       - Reject any JSON edge whose `parent.app`/`parent.id` does not match the parent's active session.
+       - Reject any JSON edge whose `parent.id` does not match the parent's active session.
        - Enforce a per-turn/per-tool cap (RECOMMENDED: `64` edges per tool call) to prevent dropbox flooding.
    - **Shared user-local XDG fallback ledger:**
      - Path: `${XDG_STATE_HOME:-$HOME/.local/state}/program-lineage/edges.jsonl` (directory mode `0700`, file mode `0600`).
-     - When `LINEAGE_NOTIFY_DIR` is absent (for example: cross-tab spinoff, stopped parent, or a third-party parent like Claude Code/Codex whose log cannot be appended to), the child or launcher appends one newline-terminated canonical JSON edge line to `edges.jsonl` (using `O_APPEND` / advisory lock, keeping each line ≤ `4096` bytes for atomic append safety on POSIX).
-     - Implementations **MAY** also mirror every created edge to `edges.jsonl` even when `LINEAGE_NOTIFY_DIR` is present, so machine-wide session indexers have a single unified feed.
+     - When `PROGRAM_LINEAGE_NOTIFY_DIR` is absent (for example: cross-tab spinoff, stopped parent, or a third-party parent like Claude Code/Codex whose log cannot be appended to) or belongs to a session other than the child's parent, the child or launcher appends one newline-terminated canonical JSON edge line to `edges.jsonl` (using `O_APPEND` / advisory lock, keeping each line ≤ `4096` bytes for atomic append safety on POSIX).
+     - Implementations **MAY** also mirror every created edge to `edges.jsonl` even when `PROGRAM_LINEAGE_NOTIFY_DIR` is present, so machine-wide session indexers have a single unified feed.
+
+### 11.1 Recording Must Not Break the Program
+
+Lineage is extra information, so a failure to record it is never a failure of the program:
+
+- Failing to write to the dropbox, the ledger, or the terminal **MUST NOT** stop a program, delay it noticeably, or change its exit code. It **MAY** print one line to stderr.
+- A program that cannot write to the dropbox **SHOULD** try the ledger.
+- A command whose only job is recording, such as `lineage-wrap record-edge`, **SHOULD** report failure through its exit code.
+
+**Agent sandboxes can block the ledger.** In tests on macOS in December 2026, the default sandboxes of Claude Code and of Codex `0.178.0` denied writes to `~/.local/state`. To keep the ledger there, users allow the `program-lineage` folder in the agent's settings: `sandbox.filesystem.allowWrite` in Claude Code, `writable_roots` in Codex. The variables of Section 10 work without this.
 
 ---
 
@@ -314,7 +432,7 @@ This specification standardizes **one canonical JSON edge record** delivered thr
 
 All JSON schemas are published under [`schemas/`](schemas/) (JSON Schema Draft 2020-12).
 
-### 12.1 Canonical `LineageEdge` (`LINEAGE_NOTIFY_DIR/*.json` and `edges.jsonl`)
+### 12.1 Canonical `LineageEdge` (`PROGRAM_LINEAGE_NOTIFY_DIR/*.json` and `edges.jsonl`)
 
 ```json
 {
@@ -322,7 +440,7 @@ All JSON schemas are published under [`schemas/`](schemas/) (JSON Schema Draft 2
   "ts_ms": 1795820001000,
   "rel": "spinoff",
   "parent": {
-    "app": "claude",
+    "app": "claude-code",
     "id": "parent-001",
     "at": "msg_42",
     "host": "devbox-1",
@@ -376,7 +494,7 @@ Recommended additive field in a child session's log header (or metadata record):
   "machine": "8f2c1b0a9d4e7f6a",
   "parent": {
     "rel": "spinoff",
-    "app": "claude",
+    "app": "claude-code",
     "id": "parent-001",
     "at": "msg_42",
     "host": "devbox-1",
@@ -401,7 +519,8 @@ Recommended additive field in a child session's log header (or metadata record):
 | `MAX_HOST_BYTES` | `253` bytes | `host`, `parent_host`, `child_host` (RFC 1035 max hostname) |
 | `MAX_MACHINE_BYTES` | `128` bytes | `machine`, `parent_machine`, `child_machine` |
 | `MAX_PATH_DECODED_BYTES` | `1024` bytes | Decoded UTF-8 bytes of `cwd`, `log`, `parent_cwd`, `parent_log`, `child_cwd`, `child_log` |
-| `MAX_NOTIFY_FILE_BYTES` | `8192` bytes | Maximum size of a single JSON edge file in `LINEAGE_NOTIFY_DIR` |
+| `MAX_NOTIFY_FILE_BYTES` | `8192` bytes | Maximum size of a single JSON edge file in `PROGRAM_LINEAGE_NOTIFY_DIR` |
+| `MAX_ANCESTORS_BYTES` | `4096` bytes | Value of `PROGRAM_LINEAGE_ANCESTORS` |
 | `MAX_LEDGER_LINE_BYTES` | `4096` bytes | Recommended maximum byte length of a single line in `edges.jsonl` |
 
 ---
@@ -430,7 +549,7 @@ ESC ] 7601 ; op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbo
 Parent is Claude Code (`parent-001` at `msg_42`, `/home/alice/projects/api`); child is `borg1` in a new worktree (`/home/alice/projects/api-wt-auth`):
 
 ```text
-ESC ] 7601 ; op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbox-1:cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:log=L2hvbWUvYWxpY2UvLmJvcmcxL3Nlc3Npb25zLzAxOWEwMDAwLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMi5qc29ubA==:parent_app=claude:parent_id=parent-001:rel=spinoff:parent_at=msg_42:parent_host=devbox-1:parent_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp:parent_log=L2hvbWUvYWxpY2UvLmNsYXVkZS9wcm9qZWN0cy9hcGkvcGFyZW50LTAwMS5qc29ubA== ESC \
+ESC ] 7601 ; op=set:app=borg1:id=019a0000-0000-7000-8000-000000000002:host=devbox-1:cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBpLXd0LWF1dGg=:log=L2hvbWUvYWxpY2UvLmJvcmcxL3Nlc3Npb25zLzAxOWEwMDAwLTAwMDAtNzAwMC04MDAwLTAwMDAwMDAwMDAwMi5qc29ubA==:parent_app=claude-code:parent_id=parent-001:rel=spinoff:parent_at=msg_42:parent_host=devbox-1:parent_cwd=L2hvbWUvYWxpY2UvcHJvamVjdHMvYXBp:parent_log=L2hvbWUvYWxpY2UvLmNsYXVkZS9wcm9qZWN0cy9hcGkvcGFyZW50LTAwMS5qc29ubA== ESC \
 ```
 
 ### 15.3 Parent Announcing an Outgoing Spawn (`op=spawn`)
@@ -451,4 +570,5 @@ ESC ] 7601 ; op=clear ESC \
 
 | Revision | Date | Notes |
 |---|---|---|
+| `0.2` | `2026-12-27` | **Breaking:** environment variables renamed from `LINEAGE_*` to `PROGRAM_LINEAGE_*`; the old names are not read. Sessions must remove other known agents' session variables (10.4). Programs without a session pass lineage through (10.4). Added how to find the current session (10.5), `PROGRAM_LINEAGE_ANCESTORS` (10.6), the known-agent table (10.7), partial adoption (1.1), and the rule that recording never breaks a program (11.1). Sessions are compared by `id` alone, including in the dropbox check (10.5, 11). An inherited dropbox is used only when it belongs to the child's parent (11). Launchers must not set parent variables for programs that do not follow the specification (10.2). Claude Code's `app` is `claude-code`. `OSC 7601` syntax and the JSON records are unchanged. |
 | `0.1` | `2026-11-27` | Initial draft specification (`OSC 7601`, `LINEAGE_*` env/CLI contract, `LINEAGE_NOTIFY_DIR` dropbox, XDG `edges.jsonl`, canonical JSON schemas, and companion `OSC 7602`) |

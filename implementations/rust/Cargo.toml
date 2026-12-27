@@ -1,10 +1,10 @@
 [package]
 name = "osc7601"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.85"
 license = "MIT"
-description = "Reference implementation of the Program Lineage Protocol (OSC 7601 / OSC 7602), LINEAGE_* env handoff, atomic parent dropbox, and XDG lineage ledger."
+description = "Reference implementation of the Program Lineage Protocol (OSC 7601 / OSC 7602), PROGRAM_LINEAGE_* env handoff, atomic parent dropbox, and XDG lineage ledger."
 repository = "https://github.com/smorinlabs/osc-7601-program-lineage"
 keywords = ["osc", "osc7601", "osc7602", "terminal", "lineage"]
 categories = ["command-line-interface", "development-tools", "encoding"]

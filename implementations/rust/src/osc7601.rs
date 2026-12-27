@@ -1,4 +1,4 @@
-//! **OSC 7601** (*Program Lineage Protocol*, rev 0.1) encoder, parser, and
+//! **OSC 7601** (*Program Lineage Protocol*, rev 0.2) encoder, parser, and
 //! stateful emitter.
 
 use std::collections::HashSet;

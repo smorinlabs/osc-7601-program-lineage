@@ -1,5 +1,5 @@
 //! Canonical JSON edge records (`LineageEdge`, `ChildLinked`, `ChildHeader`),
-//! atomic `LINEAGE_NOTIFY_DIR` dropbox writer/drainer, and shared XDG
+//! atomic `PROGRAM_LINEAGE_NOTIFY_DIR` dropbox writer/drainer, and shared XDG
 //! `edges.jsonl` ledger (`SPEC.md` §11–§12).
 
 use std::fmt;
@@ -76,7 +76,7 @@ impl fmt::Display for EdgeError {
 
 impl std::error::Error for EdgeError {}
 
-/// Canonical parent→child edge (`LINEAGE_NOTIFY_DIR/*.json` and `edges.jsonl`).
+/// Canonical parent→child edge (`PROGRAM_LINEAGE_NOTIFY_DIR/*.json` and `edges.jsonl`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LineageEdge {
     pub v: u32,
@@ -188,7 +188,7 @@ impl ChildHeader {
     }
 }
 
-/// Creates a private `0700` directory (for `LINEAGE_NOTIFY_DIR` or XDG state).
+/// Creates a private `0700` directory (for `PROGRAM_LINEAGE_NOTIFY_DIR` or XDG state).
 pub fn create_private_dir(dir: &Path) -> io::Result<()> {
     fs::create_dir_all(dir)?;
     #[cfg(unix)]
@@ -200,7 +200,7 @@ pub fn create_private_dir(dir: &Path) -> io::Result<()> {
 }
 
 /// Atomically writes one validated [`LineageEdge`] into a parent's
-/// `LINEAGE_NOTIFY_DIR` using a sibling `.tmp-*` file and `rename(2)`.
+/// `PROGRAM_LINEAGE_NOTIFY_DIR` using a sibling `.tmp-*` file and `rename(2)`.
 pub fn write_notify_edge(dir: &Path, edge: &LineageEdge) -> Result<PathBuf, EdgeError> {
     edge.validate()?;
     let json = serde_json::to_string(edge)?;
@@ -236,8 +236,8 @@ pub fn write_notify_edge(dir: &Path, edge: &LineageEdge) -> Result<PathBuf, Edge
     Ok(final_path)
 }
 
-/// Drains `LINEAGE_NOTIFY_DIR`, returning validated edges matching
-/// `(expected_parent_app, expected_parent_id)` up to `max_edges`.
+/// Drains `PROGRAM_LINEAGE_NOTIFY_DIR`, returning validated edges matching
+/// `expected_parent_id` up to `max_edges`.
 ///
 /// Follows `SPEC.md` §11 dropbox security rules:
 /// - ignores dotfiles (`.tmp-*`) and subdirectories,
@@ -246,7 +246,6 @@ pub fn write_notify_edge(dir: &Path, edge: &LineageEdge) -> Result<PathBuf, Edge
 /// - unlinks processed files.
 pub fn drain_notify_dir(
     dir: &Path,
-    expected_parent_app: &str,
     expected_parent_id: &str,
     max_edges: usize,
 ) -> io::Result<Vec<LineageEdge>> {
@@ -289,10 +288,7 @@ pub fn drain_notify_dir(
         let Ok(edge) = serde_json::from_slice::<LineageEdge>(&bytes) else {
             continue;
         };
-        if edge.validate().is_ok()
-            && edge.parent.app == expected_parent_app
-            && edge.parent.id == expected_parent_id
-        {
+        if edge.validate().is_ok() && edge.parent.id == expected_parent_id {
             accepted.push(edge);
         }
     }

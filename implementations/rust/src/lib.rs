@@ -5,9 +5,9 @@
 //! - [`osc7601`]: Unauthenticated core wire encoder, parser, and stateful emitter
 //! - [`osc7602`]: Authenticated `OSC 7602` (`OSC7602_TOKEN` + SHA-256 MAC) and
 //!   terminal-side pane lock-on-verify state machine
-//! - [`env`]: `LINEAGE_*` / `LINEAGE_PARENT_*` handoff resolution and scrub-all
+//! - [`env`]: `PROGRAM_LINEAGE_*` / `PROGRAM_LINEAGE_PARENT_*` handoff resolution and scrub-all
 //! - [`edge`]: Canonical `LineageEdge` / `ChildLinked` / `ChildHeader` schemas,
-//!   atomic `LINEAGE_NOTIFY_DIR` dropbox, and XDG `edges.jsonl` ledger
+//!   atomic `PROGRAM_LINEAGE_NOTIFY_DIR` dropbox, and XDG `edges.jsonl` ledger
 //!
 //! # Quick Example
 //!
@@ -20,7 +20,7 @@
 //! let child = SessionRef::new("borg1", "019a0000-0000-7000-8000-000000000002")
 //!     .with_host("devbox-1")
 //!     .with_cwd("/home/alice/projects/api-wt-auth");
-//! let parent = ParentRef::new(REL_SPINOFF, SessionRef::new("claude", "parent-001"))
+//! let parent = ParentRef::new(REL_SPINOFF, SessionRef::new("claude-code", "parent-001"))
 //!     .with_at("msg_42");
 //!
 //! let mut out = Vec::new();
@@ -59,8 +59,10 @@ pub const MAX_HOST_BYTES: usize = 253;
 pub const MAX_MACHINE_BYTES: usize = 128;
 /// Maximum decoded UTF-8 byte length of `cwd` / `log` paths.
 pub const MAX_PATH_DECODED_BYTES: usize = 1024;
-/// Maximum size of a single JSON edge file in `LINEAGE_NOTIFY_DIR`.
+/// Maximum size of a single JSON edge file in `PROGRAM_LINEAGE_NOTIFY_DIR`.
 pub const MAX_NOTIFY_FILE_BYTES: usize = 8192;
+/// Maximum byte length of `PROGRAM_LINEAGE_ANCESTORS`.
+pub const MAX_ANCESTORS_BYTES: usize = 4096;
 /// Recommended maximum byte length of a single JSONL line in `edges.jsonl`.
 pub const MAX_LEDGER_LINE_BYTES: usize = 4096;
 

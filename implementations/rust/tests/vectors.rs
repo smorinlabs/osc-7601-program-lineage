@@ -6,7 +6,10 @@ use osc7601::edge::{
     ChildHeader, ChildLinked, DEFAULT_MAX_DRAIN_EDGES, LineageEdge, append_ledger_edge,
     create_private_dir, drain_notify_dir, read_ledger_edges, write_notify_edge,
 };
-use osc7601::env::{CliParentArgs, resolve_parent, scrub_and_build_child_env};
+use osc7601::env::{
+    CliParentArgs, ENV_ANCESTORS, ENV_APP, ENV_ID, current_session, parse_ancestors,
+    resolve_lineage, resolve_parent, scrub_and_build_child_env,
+};
 use osc7601::osc7601::{
     ClearPayload, LineageEmitter, Message, Osc7601Error, SetPayload, SpawnPayload,
 };
@@ -14,7 +17,7 @@ use osc7601::osc7602::{
     AuthToken, AutoEmitter, DEFAULT_TIME_WINDOW_SECS, Disposition, PaneState, SignedMessage,
     verify_sequence,
 };
-use osc7601::{MAX_SEQUENCE_BYTES, ParentRef, SessionRef};
+use osc7601::{MAX_ANCESTORS_BYTES, MAX_SEQUENCE_BYTES, ParentRef, SessionRef};
 use serde_json::Value;
 
 fn vectors_dir() -> PathBuf {
@@ -252,20 +255,71 @@ fn env_handoff_and_scrub_vectors() {
                 .unwrap_or(false),
         };
         let expected: Option<ParentRef> = serde_json::from_value(case["expected"].clone()).unwrap();
-        let actual = resolve_parent(self_app, &env, &cli)
+        let self_id = case.get("self_id").and_then(Value::as_str);
+        let actual = resolve_lineage(self_app, self_id, &env, &cli)
             .unwrap_or_else(|e| panic!("case {name} failed: {e}"));
-        assert_eq!(actual, expected, "case {name}");
+        assert_eq!(actual.parent, expected, "case {name}");
+        assert_eq!(
+            actual.ancestors.as_deref(),
+            case["expected_ancestors"].as_str(),
+            "case {name} ancestors"
+        );
+        assert_eq!(
+            actual.notify_dir.as_deref(),
+            case.get("expected_notify_dir").and_then(Value::as_str),
+            "case {name} notify_dir"
+        );
+        if self_id.is_none() {
+            let parent = resolve_parent(self_app, &env, &cli).unwrap();
+            assert_eq!(parent, expected, "case {name} resolve_parent");
+        }
     }
 
-    let scrub = &doc["scrub_case"];
-    let inherited: BTreeMap<String, String> =
-        serde_json::from_value(scrub["inherited_env"].clone()).unwrap();
-    let child_self: SessionRef = serde_json::from_value(scrub["child_self"].clone()).unwrap();
-    let notify_dir = scrub["child_notify_dir"].as_str();
-    let expected: BTreeMap<String, String> =
-        serde_json::from_value(scrub["expected_env"].clone()).unwrap();
-    let actual = scrub_and_build_child_env(&inherited, &child_self, notify_dir).unwrap();
-    assert_eq!(actual, expected, "scrub-all env mismatch");
+    for case in doc["current_session_cases"].as_array().unwrap() {
+        let env: BTreeMap<String, String> = serde_json::from_value(case["env"].clone()).unwrap();
+        let expected: Vec<SessionRef> = serde_json::from_value(case["expected"].clone()).unwrap();
+        assert_eq!(current_session(&env), expected, "case {}", case["name"]);
+    }
+
+    for case in doc["scrub_cases"].as_array().unwrap() {
+        let inherited: BTreeMap<String, String> =
+            serde_json::from_value(case["inherited_env"].clone()).unwrap();
+        let child_self: SessionRef = serde_json::from_value(case["child_self"].clone()).unwrap();
+        let expected: BTreeMap<String, String> =
+            serde_json::from_value(case["expected_env"].clone()).unwrap();
+        let actual = scrub_and_build_child_env(
+            &inherited,
+            &child_self,
+            case["child_ancestors"].as_str(),
+            case["child_notify_dir"].as_str(),
+        )
+        .unwrap();
+        assert_eq!(actual, expected, "case {}", case["name"]);
+    }
+}
+
+#[test]
+fn ancestor_list_drops_the_outermost_sessions_when_too_long() {
+    let entry = |n: usize| format!("codex:{n:0>120}");
+    let inherited = (0..32).map(entry).collect::<Vec<_>>().join(",");
+    assert!(inherited.len() <= MAX_ANCESTORS_BYTES);
+    let env = BTreeMap::from([
+        (ENV_ANCESTORS.to_string(), inherited),
+        (ENV_APP.to_string(), "claude-code".to_string()),
+        (ENV_ID.to_string(), "c".repeat(128)),
+    ]);
+
+    let list = resolve_lineage("borg1", None, &env, &CliParentArgs::default())
+        .unwrap()
+        .ancestors
+        .unwrap();
+
+    assert!(list.len() <= MAX_ANCESTORS_BYTES);
+    assert!(list.starts_with(&entry(1)), "only the outermost is dropped");
+    assert!(list.ends_with(&"c".repeat(128)), "the parent is kept");
+    assert!(parse_ancestors(&list).is_some());
+    let too_long = vec!["codex:x1"; 1000].join(",");
+    assert!(parse_ancestors(&too_long).is_none());
 }
 
 #[test]
@@ -312,10 +366,19 @@ fn lineage_edge_vectors_dropbox_and_ledger() {
     let wrong_parent = LineageEdge::new(
         1795820002000,
         "spawn",
-        SessionRef::new("claude", "other-parent"),
+        SessionRef::new("claude-code", "other-parent"),
         SessionRef::new("borg1", "child-x"),
     );
     write_notify_edge(&notify_dir, &wrong_parent).unwrap();
+
+    // The same session under another app name is accepted.
+    let renamed_parent = LineageEdge::new(
+        1795820003000,
+        "spawn",
+        SessionRef::new("claude", "parent-001"),
+        SessionRef::new("borg1", "child-y"),
+    );
+    write_notify_edge(&notify_dir, &renamed_parent).unwrap();
 
     // Dotfile (in-flight tmp) must be ignored and left untouched.
     fs::write(notify_dir.join(".tmp-inflight"), b"{}").unwrap();
@@ -331,9 +394,8 @@ fn lineage_edge_vectors_dropbox_and_ledger() {
         std::os::unix::fs::symlink(&outside, notify_dir.join("symlink.json")).unwrap();
     }
 
-    let drained =
-        drain_notify_dir(&notify_dir, "claude", "parent-001", DEFAULT_MAX_DRAIN_EDGES).unwrap();
-    assert_eq!(drained, vec![good_edge.clone()]);
+    let drained = drain_notify_dir(&notify_dir, "parent-001", DEFAULT_MAX_DRAIN_EDGES).unwrap();
+    assert_eq!(drained, vec![good_edge.clone(), renamed_parent]);
     assert!(notify_dir.join(".tmp-inflight").exists());
     assert!(!notify_dir.join("oversized.json").exists());
 
@@ -359,7 +421,7 @@ fn emitters_dedup_and_auto_upgrade() {
     assert!(!em.emit_set(&payload, &mut out).unwrap()); // deduplicated
     assert!(
         em.emit_spawn(
-            &SpawnPayload::new("borg1", "s1", "claude", "spinoff").with_child_id("s2"),
+            &SpawnPayload::new("borg1", "s1", "claude-code", "spinoff").with_child_id("s2"),
             &mut out
         )
         .unwrap()
@@ -368,7 +430,7 @@ fn emitters_dedup_and_auto_upgrade() {
     let wire = String::from_utf8(out).unwrap();
     assert!(wire.contains("\x1b]7601;op=set:app=borg1:id=s1\x1b\\"));
     assert!(wire.contains(
-        "\x1b]7601;op=spawn:app=borg1:id=s1:child_app=claude:child_id=s2:rel=spinoff\x1b\\"
+        "\x1b]7601;op=spawn:app=borg1:id=s1:child_app=claude-code:child_id=s2:rel=spinoff\x1b\\"
     ));
     assert!(wire.ends_with("\x1b]7601;op=clear\x1b\\"));
 
