@@ -621,6 +621,39 @@
         "id": "c1"
       },
       "expected_ancestors": "codex:x1,claude-code:c1"
+    },
+    {
+      "name": "opt_out_value_is_lowercase_only",
+      "self_app": "borg1",
+      "env": {
+        "PROGRAM_LINEAGE_PARENT": "NONE",
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c1"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "claude-code",
+        "id": "c1"
+      },
+      "expected_ancestors": "claude-code:c1"
+    },
+    {
+      "name": "invalid_inherited_paths_are_dropped",
+      "self_app": "borg1",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c1",
+        "PROGRAM_LINEAGE_CWD": "/work/x",
+        "PROGRAM_LINEAGE_LOG": "/llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "claude-code",
+        "id": "c1"
+      },
+      "expected_ancestors": "claude-code:c1"
     }
   ],
   "current_session_cases": [

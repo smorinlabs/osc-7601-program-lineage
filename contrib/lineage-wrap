@@ -26,6 +26,9 @@ set -eu
 # app:variable for each agent that exports its own session ID (SPEC.md 10.7).
 KNOWN_AGENTS="claude-code:CLAUDE_CODE_SESSION_ID codex:CODEX_THREAD_ID opencode:OPENCODE_SESSION_ID muse:MUSE_SESSION_ID pi:PI_SESSION_ID antigravity:ANTIGRAVITY_CONVERSATION_ID borg1:BORG1_SESSION_ID"
 MAX_ANCESTORS=4096
+# Spelled out because a range such as a-z also matches accented letters in some locales.
+_lower=abcdefghijklmnopqrstuvwxyz
+_alnum=ABCDEFGHIJKLMNOPQRSTUVWXYZ${_lower}0123456789
 _sid=""
 
 b64_encode() {
@@ -55,8 +58,16 @@ json_escape() {
 
 has_ctrl() {
     # Returns 0 if string contains ASCII C0 (0x01-0x1F) or DEL (0x7F).
-    _cleaned=$(printf '%s' "$1" | tr -d '\001-\037\177')
+    _cleaned=$(printf '%s' "$1" | LC_ALL=C tr -d '\001-\037\177')
     [ "$_cleaned" != "$1" ]
+}
+
+valid_path() {
+    # At most 1024 bytes of UTF-8 without control characters (C0, DEL, and C1).
+    [ "$(($(printf '%s' "$1" | wc -c)))" -le 1024 ] && ! has_ctrl "$1" || return 1
+    [ -n "$(printf '%s' "$1" | LC_ALL=C tr -d '\001-\177')" ] || return 0 # plain ASCII
+    printf '%s' "$1" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || return 1
+    ! printf '%s' "$1" | LC_ALL=C grep -q "$(printf '\302[\200-\237]')"
 }
 
 validate_token_chars() {
@@ -65,7 +76,7 @@ validate_token_chars() {
     [ -n "$_val" ] || return 1
     [ "${#_val}" -le "$_max" ] || return 1
     case "$_val" in
-        *[!A-Za-z0-9_.+-]*) return 1 ;;
+        *[!${_alnum}_.+-]*) return 1 ;;
     esac
     return 0
 }
@@ -75,7 +86,7 @@ validate_host_chars() {
     [ -n "$_val" ] || return 1
     [ "${#_val}" -le 253 ] || return 1
     case "$_val" in
-        *[!A-Za-z0-9._-]*) return 1 ;;
+        *[!${_alnum}._-]*) return 1 ;;
     esac
     return 0
 }
@@ -85,11 +96,11 @@ validate_rel_chars() {
     [ -n "$_val" ] || return 1
     [ "${#_val}" -le 32 ] || return 1
     case "$_val" in
-        [a-z]*) ;;
+        [${_lower}]*) ;;
         *) return 1 ;;
     esac
     case "$_val" in
-        *[!a-z0-9_-]*) return 1 ;;
+        *[!${_lower}0123456789_-]*) return 1 ;;
     esac
     return 0
 }
@@ -98,7 +109,7 @@ validate_auth_token() {
     _tok=$1
     [ "${#_tok}" -ge 22 ] && [ "${#_tok}" -le 64 ] || return 1
     case "$_tok" in
-        *[!A-Za-z0-9_-]*) return 1 ;;
+        *[!${_alnum}_-]*) return 1 ;;
     esac
     return 0
 }
@@ -175,7 +186,8 @@ write_edge_record() {
 scrub_lineage_env() {
     # Unset every PROGRAM_LINEAGE_* variable, every other agent's session variable, and
     # OSC7602_TOKEN in the current shell.
-    _vars=$(env | awk -F= '/^PROGRAM_LINEAGE_/ {print $1}')
+    # Values can span lines, so only text of the form PROGRAM_LINEAGE_<NAME>= counts.
+    _vars=$(env | LC_ALL=C sed -n 's/^\(PROGRAM_LINEAGE_[A-Za-z0-9_]*\)=.*/\1/p') || _vars=""
     for _v in $_vars; do
         unset "$_v"
     done
@@ -254,7 +266,7 @@ valid_ancestors() {
     # Entries are separated by "," or, when their order is unknown, by "|".
     [ -n "$1" ] && [ "${#1}" -le "$MAX_ANCESTORS" ] || return 1
     case "$1" in
-        *[!A-Za-z0-9_.+:,\|-]*) return 1 ;;
+        *[!${_alnum}_.+:,\|-]*) return 1 ;;
     esac
     case ",$(printf '%s' "$1" | tr '|' ',')," in
         *,,*) return 1 ;;
@@ -344,15 +356,16 @@ take_parent_locators() {
     validate_token_chars "$PARENT_AT" 128 || PARENT_AT=""
     validate_host_chars "$PARENT_HOST" || PARENT_HOST=""
     validate_token_chars "$PARENT_MACHINE" 128 || PARENT_MACHINE=""
-    ! has_ctrl "$PARENT_CWD" || PARENT_CWD=""
-    ! has_ctrl "$PARENT_LOG" || PARENT_LOG=""
+    valid_path "$PARENT_CWD" || PARENT_CWD=""
+    valid_path "$PARENT_LOG" || PARENT_LOG=""
 }
 
 resolve_lineage_from_env() {
     # Sets PARENT_* and ANCESTORS (SPEC.md 10.4 and 10.6).
     find_inherited_sessions
     _explicit=1
-    if [ "$NO_PARENT" -eq 1 ] || [ -z "${PARENT_APP}${PARENT_ID}" ] || [ "$PARENT_ID" = "$ID" ]; then
+    if [ "$NO_PARENT" -eq 1 ] || [ -z "${PARENT_APP}${PARENT_ID}" ] ||
+        { [ -n "$PARENT_APP" ] && [ "$PARENT_ID" = "$ID" ]; }; then
         # No parent flags to use. An explicit parent that names this session is ignored.
         PARENT_APP="" ; PARENT_ID="" ; PARENT_REL="" ; PARENT_AT="" ; PARENT_HOST=""
         PARENT_MACHINE="" ; PARENT_CWD="" ; PARENT_LOG=""
@@ -410,11 +423,11 @@ build_set_body() {
         _b="${_b}:machine=${MACHINE}"
     fi
     if [ -n "$CWD" ]; then
-        ! has_ctrl "$CWD" || { printf 'lineage-wrap: control char in --cwd\n' >&2; exit 1; }
+        valid_path "$CWD" || { printf 'lineage-wrap: invalid --cwd\n' >&2; exit 1; }
         _b="${_b}:cwd=$(b64_encode "$CWD")"
     fi
     if [ -n "$LOG" ]; then
-        ! has_ctrl "$LOG" || { printf 'lineage-wrap: control char in --log\n' >&2; exit 1; }
+        valid_path "$LOG" || { printf 'lineage-wrap: invalid --log\n' >&2; exit 1; }
         _b="${_b}:log=$(b64_encode "$LOG")"
     fi
     if [ -n "$PARENT_APP" ] || [ -n "$PARENT_ID" ]; then

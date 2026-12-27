@@ -307,7 +307,7 @@ Inherited values that do not match the grammar in Section 3 **MUST** be treated 
 This guarantees:
 - one-shot `PROGRAM_LINEAGE_PARENT_*` values never leak to grandchildren,
 - stale grandparent fields (e.g. `PROGRAM_LINEAGE_LOG` from a grandparent when the child is ephemeral) never leak,
-- a child's `PROGRAM_LINEAGE_NOTIFY_DIR` belongs strictly to the immediate parent, and
+- an inherited `PROGRAM_LINEAGE_NOTIFY_DIR` never belongs to a session further out than the declared session (Section 10.5), and
 - a Section 10.7 variable that is still set was set by a session further in, which is what makes Section 10.5 reliable.
 
 Only names that start with `PROGRAM_LINEAGE_` belong to this specification. Other `LINEAGE_*` variables **MUST** be left alone: LineageOS, for example, exports `LINEAGE_BUILD`.
@@ -319,7 +319,7 @@ Only names that start with `PROGRAM_LINEAGE_` belong to this specification. Othe
 A script or tool with no session of its own uses these steps to find the session that started it. A new session uses the same steps to find its parent (Section 10.4, step 4).
 
 1. Read `PROGRAM_LINEAGE_APP` and `PROGRAM_LINEAGE_ID`. If both are valid, they name the **declared** session.
-2. Read each variable listed in Section 10.7. Ignore values that are empty, invalid, or equal to the declared session's `id`. Those that remain name **undeclared** sessions: agents that do not follow this specification. Variables that hold the same value name one session, which takes the first matching `app` in the Section 10.7 table.
+2. Read each variable listed in Section 10.7. Ignore values that are empty, invalid, or equal to the declared session's `id`. A new session that is looking for its parent also ignores values equal to its own `id`. Those that remain name **undeclared** sessions: agents that do not follow this specification. Variables that hold the same value name one session, which takes the first matching `app` in the Section 10.7 table.
 3. Choose by the number of undeclared sessions:
 
 | Undeclared sessions | Current session |

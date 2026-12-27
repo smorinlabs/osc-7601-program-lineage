@@ -250,7 +250,7 @@ assert_eq "exec_inherited_unknown_order_passed_on" "$actual" \
     "PROGRAM_LINEAGE_ANCESTORS=codex:x1|opencode:o1,claude-code:c1 PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
 
 # --parent-app and --parent-id are only valid together.
-for _flag in "--parent-app codex" "--parent-id x9"; do
+for _flag in "--parent-app codex" "--parent-id x9" "--parent-id b1"; do
     # shellcheck disable=SC2086
     if sh "$WRAP" exec --app borg1 --id b1 $_flag --out /dev/null -- true 2>/dev/null; then
         printf 'FAIL [exec_rejects_lone_parent_flag]: %s\n' "$_flag" >&2
@@ -265,6 +265,26 @@ if sh "$WRAP" exec --app borg1 --id b1 --parent-app codex --parent-id "$(printf 
     exit 1
 fi
 printf 'PASS [exec_rejects_long_parent_id]\n'
+
+# Letters outside ASCII are invalid in every locale, and only PROGRAM_LINEAGE_PARENT=none opts out.
+for _locale in C C.UTF-8 en_US.UTF-8; do
+    actual=$(exec_child_env LC_ALL="$_locale" PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID="$(printf '\303\2511')" 2>/dev/null)
+    assert_eq "exec_rejects_accented_id_${_locale}" "$actual" "PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+done
+
+# A parent path that is too long, holds a control character or is not UTF-8 is dropped, and
+# the link is kept.
+_n=0
+for _path in "/$(printf '%01024d' 0)" "$(printf '/work/\302\205x')" "$(printf '/work/\377x')"; do
+    _n=$((_n + 1))
+    NEST_LEDGER="${TMPDIR_TEST}/paths/${_n}.jsonl"
+    exec_child_env PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID=c1 PROGRAM_LINEAGE_CWD="$_path" \
+        PROGRAM_LINEAGE_LOG="$(printf '/logs/\303\251.jsonl')" > /dev/null
+    case "$(cat "$NEST_LEDGER")" in
+        *'"parent":{"app":"claude-code","id":"c1","log":"/logs/'*) printf 'PASS [exec_invalid_path_dropped_%s]\n' "$_n" ;;
+        *) printf 'FAIL [exec_invalid_path_dropped_%s]: %s\n' "$_n" "$(cut -c1-200 "$NEST_LEDGER")" >&2; exit 1 ;;
+    esac
+done
 
 # 12. exec: when nothing can be recorded or emitted, the command still runs and keeps its exit
 #     code. Paths below a regular file fail for every user, root included.
@@ -300,6 +320,15 @@ _rc=0
 actual=$(env -i PATH="$PATH" PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID=c1 \
     sh "$WRAP" exec --app borg1 --id b1 --out /dev/null -- sh -c 'printf ran; exit 7' 2>/dev/null) || _rc=$?
 assert_eq "exec_survives_missing_home" "${actual}:${_rc}" "ran:7"
+
+# Values that span lines or are not UTF-8 neither stop the command nor remove other variables.
+for _notes in 'PROGRAM_LINEAGE_* are removed' 'PROGRAM_LINEAGE_ID or TOKEN_FILE' 'PROGRAM_LINEAGE_ID PATH' "$(printf 'caf\351')"; do
+    _rc=0
+    actual=$(env -i PATH="$PATH" HOME="$TMPDIR_TEST" LC_ALL=en_US.UTF-8 TOKEN_FILE=/t NOTES="$(printf 'x\n%s' "$_notes")" PROGRAM_LINEAGE_FUTURE=1 \
+        sh "$WRAP" exec --app borg1 --id b1 --out /dev/null \
+        -- sh -c 'printf "%s:%s" "$TOKEN_FILE" "${PROGRAM_LINEAGE_FUTURE:-removed}"; exit 7' 2>/dev/null) || _rc=$?
+    assert_eq "exec_survives_unusual_environment" "${actual}:${_rc}" "/t:removed:7"
+done
 
 # 13. record-edge: recording is the whole job, so a failure is still reported.
 if sh "$WRAP" record-edge --app borg1 --id b1 --parent-app claude-code --parent-id c1 --rel spawn \

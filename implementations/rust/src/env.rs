@@ -213,10 +213,7 @@ fn explicit_parent(
         }
     }
 
-    if env
-        .get(ENV_PARENT)
-        .is_some_and(|v| v.eq_ignore_ascii_case("none"))
-    {
+    if env.get(ENV_PARENT).is_some_and(|v| v == "none") {
         return Ok(Explicit::None);
     }
 
