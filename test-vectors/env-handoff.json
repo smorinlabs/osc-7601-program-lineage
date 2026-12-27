@@ -588,6 +588,39 @@
       },
       "expected_ancestors": "codex:x1",
       "expected_notify_dir": null
+    },
+    {
+      "name": "inherited_unknown_order_is_passed_on",
+      "self_app": "borg1",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c1",
+        "PROGRAM_LINEAGE_ANCESTORS": "codex:x1|opencode:o1"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "claude-code",
+        "id": "c1"
+      },
+      "expected_ancestors": "codex:x1|opencode:o1,claude-code:c1"
+    },
+    {
+      "name": "session_itself_is_left_out_of_an_unknown_order",
+      "self_app": "borg1",
+      "self_id": "b1",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c1",
+        "PROGRAM_LINEAGE_ANCESTORS": "codex:x1|borg1:b1"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "claude-code",
+        "id": "c1"
+      },
+      "expected_ancestors": "codex:x1,claude-code:c1"
     }
   ],
   "current_session_cases": [

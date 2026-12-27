@@ -352,12 +352,12 @@ resolve_lineage_from_env() {
     # Sets PARENT_* and ANCESTORS (SPEC.md 10.4 and 10.6).
     find_inherited_sessions
     _explicit=1
-    if [ "$NO_PARENT" -eq 1 ] || [ -z "$PARENT_APP" ] || [ -z "$PARENT_ID" ] || [ "$PARENT_ID" = "$ID" ]; then
-        # No usable parent flags. An explicit parent that names this session is ignored.
+    if [ "$NO_PARENT" -eq 1 ] || [ -z "${PARENT_APP}${PARENT_ID}" ] || [ "$PARENT_ID" = "$ID" ]; then
+        # No parent flags to use. An explicit parent that names this session is ignored.
         PARENT_APP="" ; PARENT_ID="" ; PARENT_REL="" ; PARENT_AT="" ; PARENT_HOST=""
         PARENT_MACHINE="" ; PARENT_CWD="" ; PARENT_LOG=""
     fi
-    if [ -n "$PARENT_APP" ]; then
+    if [ -n "${PARENT_APP}${PARENT_ID}" ]; then # build_set_body rejects one without the other
         [ -n "$PARENT_REL" ] || PARENT_REL="${REL:-spawn}"
     elif [ "$NO_PARENT" -eq 1 ] || [ "${PROGRAM_LINEAGE_PARENT:-}" = "none" ]; then
         return 0

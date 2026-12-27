@@ -69,7 +69,7 @@ Every layer in this specification uses the same **Session Reference** and **Rela
 | Field | Required | Grammar / Format | Meaning |
 |---|---|---|---|
 | `app` | Yes | `[A-Za-z0-9_.+-]{1,32}` | Stable program identifier (same grammar as OSC 7501 `app`, e.g. `borg1`, `claude-code`, `codex`, `nvim`). Programs listed in Section 10.7 use the name given there |
-| `id` | Yes | `[A-Za-z0-9_.+-]{1,128}` | Program-native session identifier (e.g. UUIDv7, UUIDv4, ULID, `ses_...`) |
+| `id` | Yes | `[A-Za-z0-9_.+-]{1,128}` | Program-native session identifier (e.g. UUIDv7, UUIDv4, ULID, `ses_...`). It **SHOULD** be unique across programs, because sessions are compared by `id` alone (Section 10.5) |
 | `rel` | On edges | `[a-z][a-z0-9_-]{0,31}` | Relationship from parent to child (standard values below; unknown valid tokens **MUST** be preserved) |
 | `at` | Optional | `[A-Za-z0-9_.+-]{1,128}` | Opaque checkpoint, sequence number, or message/turn ID in the parent where the branch or spawn occurred (e.g. `42`, `msg_019a`) |
 | `host` | Optional | `[A-Za-z0-9._-]{1,253}` | Human-readable machine hostname (DNS or local hostname, e.g. `devbox-1`) |
@@ -190,7 +190,7 @@ Feature detection is **optional** and follows OSC 7501:
    - full terminal reset (`RIS`, `ESC c`).
 3. **Preserved transitions:** Soft reset (`DECSTR`) and alternate-screen transitions **MUST NOT** clear the active session record.
 4. **Graph retention:** Terminals **MAY** retain observed `(parent -> child, rel)` edges from `op=set` and `op=spawn` in a bounded in-memory or persisted workspace graph even after a pane clears or closes.
-5. **Deduplication:** Multiple `op=set` and `op=spawn` reports describing the same `(parent.app, parent.id) -> (child.app, child.id)` edge **SHOULD** be merged idempotently (enriching missing optional locators rather than creating duplicate graph edges).
+5. **Deduplication:** Multiple `op=set` and `op=spawn` reports describing the same `parent.id -> child.id` edge **SHOULD** be merged idempotently (enriching missing optional locators rather than creating duplicate graph edges).
 
 ---
 
@@ -570,5 +570,5 @@ ESC ] 7601 ; op=clear ESC \
 
 | Revision | Date | Notes |
 |---|---|---|
-| `0.2` | `2026-12-27` | **Breaking:** environment variables renamed from `LINEAGE_*` to `PROGRAM_LINEAGE_*`; the old names are not read. Sessions must remove other known agents' session variables (10.4). Programs without a session pass lineage through (10.4). Added how to find the current session (10.5), `PROGRAM_LINEAGE_ANCESTORS` (10.6), the known-agent table (10.7), partial adoption (1.1), and the rule that recording never breaks a program (11.1). Launchers must not set parent variables for programs that do not follow the specification (10.2). Claude Code's `app` is `claude-code`. `OSC 7601` syntax and the JSON records are unchanged. |
+| `0.2` | `2026-12-27` | **Breaking:** environment variables renamed from `LINEAGE_*` to `PROGRAM_LINEAGE_*`; the old names are not read. Sessions must remove other known agents' session variables (10.4). Programs without a session pass lineage through (10.4). Added how to find the current session (10.5), `PROGRAM_LINEAGE_ANCESTORS` (10.6), the known-agent table (10.7), partial adoption (1.1), and the rule that recording never breaks a program (11.1). Sessions are compared by `id` alone, including in the dropbox check (10.5, 11). An inherited dropbox is used only when it belongs to the child's parent (11). Launchers must not set parent variables for programs that do not follow the specification (10.2). Claude Code's `app` is `claude-code`. `OSC 7601` syntax and the JSON records are unchanged. |
 | `0.1` | `2026-11-27` | Initial draft specification (`OSC 7601`, `LINEAGE_*` env/CLI contract, `LINEAGE_NOTIFY_DIR` dropbox, XDG `edges.jsonl`, canonical JSON schemas, and companion `OSC 7602`) |

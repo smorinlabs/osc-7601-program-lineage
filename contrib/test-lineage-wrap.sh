@@ -243,6 +243,22 @@ assert_eq "dropbox_from_launcher_used" "$(box_count)" "1"
 sh "$WRAP" record-edge --app borg1 --id b1 --parent-app codex --parent-id x9 --ledger "$NEST_LEDGER" --notify-dir "$OUTER_BOX"
 assert_eq "dropbox_flag_used" "$(box_count)" "2"
 
+# An inherited unknown order is passed on, without this session.
+NEST_LEDGER="${TMPDIR_TEST}/order/edges.jsonl"
+actual=$(exec_child_env PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID=c1 PROGRAM_LINEAGE_ANCESTORS='codex:x1|opencode:o1|borg1:b1')
+assert_eq "exec_inherited_unknown_order_passed_on" "$actual" \
+    "PROGRAM_LINEAGE_ANCESTORS=codex:x1|opencode:o1,claude-code:c1 PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+
+# --parent-app and --parent-id are only valid together.
+for _flag in "--parent-app codex" "--parent-id x9"; do
+    # shellcheck disable=SC2086
+    if sh "$WRAP" exec --app borg1 --id b1 $_flag --out /dev/null -- true 2>/dev/null; then
+        printf 'FAIL [exec_rejects_lone_parent_flag]: %s\n' "$_flag" >&2
+        exit 1
+    fi
+done
+printf 'PASS [exec_rejects_lone_parent_flag]\n'
+
 # An invalid --parent-id is a usage error, however long it is.
 if sh "$WRAP" exec --app borg1 --id b1 --parent-app codex --parent-id "$(printf '%04097d' 0)" --out /dev/null -- true 2>/dev/null; then
     printf 'FAIL [exec_rejects_long_parent_id]\n' >&2
