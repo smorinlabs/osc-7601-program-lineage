@@ -375,6 +375,52 @@
         "log": "/logs/c1.jsonl"
       },
       "expected_ancestors": "claude-code:c1"
+    },
+    {
+      "name": "explicit_parent_env_naming_the_session_itself_is_ignored",
+      "self_app": "claude-code",
+      "self_id": "c1",
+      "env": {
+        "PROGRAM_LINEAGE_PARENT_APP": "claude-code",
+        "PROGRAM_LINEAGE_PARENT_ID": "c1",
+        "CODEX_THREAD_ID": "x1"
+      },
+      "cli": {},
+      "expected": {
+        "rel": "spawn",
+        "app": "codex",
+        "id": "x1"
+      },
+      "expected_ancestors": "codex:x1"
+    },
+    {
+      "name": "explicit_parent_flag_naming_the_session_itself_is_ignored",
+      "self_app": "claude-code",
+      "self_id": "c1",
+      "env": {},
+      "cli": {
+        "parent": "claude-code:c1"
+      },
+      "expected": null,
+      "expected_ancestors": null
+    },
+    {
+      "name": "explicit_parent_matches_the_current_session_by_id",
+      "self_app": "claude-code",
+      "env": {
+        "PROGRAM_LINEAGE_APP": "claude-code",
+        "PROGRAM_LINEAGE_ID": "c1",
+        "PROGRAM_LINEAGE_ANCESTORS": "borg1:b1"
+      },
+      "cli": {
+        "parent": "claude:c1"
+      },
+      "expected": {
+        "rel": "spawn",
+        "app": "claude",
+        "id": "c1"
+      },
+      "expected_ancestors": "borg1:b1,claude-code:c1"
     }
   ],
   "current_session_cases": [

@@ -122,10 +122,12 @@ esac
 
 # Runs `exec` for borg1:b1 in an environment holding only the given NAME=VALUE pairs, and
 # prints the variables the command received that matter to the spec.
+# T_FLAGS holds extra options, split on spaces.
 exec_child_env() {
+    # shellcheck disable=SC2086
     env -i PATH="$PATH" HOME="$TMPDIR_TEST" "$@" \
         sh "$WRAP" exec --app "${T_APP:-borg1}" --id "${T_ID:-b1}" --ledger "$NEST_LEDGER" --out /dev/null \
-        -- sh -c "env | grep -E '^(PROGRAM_LINEAGE_|LINEAGE_|CLAUDE_CODE_SESSION_ID|CODEX_THREAD_ID|OPENCODE_SESSION_ID)' | sort | tr '\n' ' '"
+        ${T_FLAGS:-} -- sh -c "env | grep -E '^(PROGRAM_LINEAGE_|LINEAGE_|CLAUDE_CODE_SESSION_ID|CODEX_THREAD_ID|OPENCODE_SESSION_ID)' | sort | tr '\n' ' '"
 }
 
 # 7. exec: an inner agent that does not follow the spec is the parent; the chain is passed on.
@@ -174,6 +176,38 @@ case "$(cat "$NEST_LEDGER")" in
     *) printf 'FAIL [exec_malformed_locators_dropped]: %s\n' "$(cat "$NEST_LEDGER")" >&2; exit 1 ;;
 esac
 
+# An explicit parent keeps the chain only when it is the current session.
+actual=$(T_FLAGS="--parent-app claude-code --parent-id c1 --parent-rel handoff"
+    exec_child_env PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID=c1 PROGRAM_LINEAGE_ANCESTORS=codex:x0)
+assert_eq "exec_explicit_current_parent_keeps_chain" "$actual" \
+    "PROGRAM_LINEAGE_ANCESTORS=codex:x0,claude-code:c1 PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+actual=$(T_FLAGS="--parent-app codex --parent-id x9"
+    exec_child_env PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID=c1 PROGRAM_LINEAGE_ANCESTORS=codex:x0)
+assert_eq "exec_explicit_other_parent_starts_new_chain" "$actual" \
+    "PROGRAM_LINEAGE_ANCESTORS=codex:x9 PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+
+# --no-parent wins over every other source, and a session is never its own parent.
+NEST_LEDGER="${TMPDIR_TEST}/none/edges.jsonl"
+actual=$(T_FLAGS="--no-parent --parent-app codex --parent-id x9" exec_child_env CODEX_THREAD_ID=x1)
+assert_eq "exec_no_parent_wins" "$actual" "PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+actual=$(exec_child_env PROGRAM_LINEAGE_PARENT_APP=borg1 PROGRAM_LINEAGE_PARENT_ID=b1)
+assert_eq "exec_explicit_self_parent_ignored" "$actual" "PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+[ ! -e "$NEST_LEDGER" ] || { printf 'FAIL [exec_no_parent_recorded]: %s\n' "$(cat "$NEST_LEDGER")" >&2; exit 1; }
+printf 'PASS [exec_no_parent_recorded]\n'
+
+# A chain that is too long loses its outermost sessions and keeps the parent.
+_pad=$(printf '%0120d' 0)
+_long="codex:first${_pad}"
+_n=0
+while [ "$_n" -lt 31 ]; do
+    _long="${_long},codex:${_pad}"
+    _n=$((_n + 1))
+done
+NEST_LEDGER="${TMPDIR_TEST}/long/edges.jsonl"
+actual=$(exec_child_env PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID="c1${_pad}" PROGRAM_LINEAGE_ANCESTORS="$_long")
+assert_eq "exec_long_chain_drops_outermost" "$actual" \
+    "PROGRAM_LINEAGE_ANCESTORS=${_long#*,},claude-code:c1${_pad} PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+
 # 12. exec: when nothing can be recorded or emitted, the command still runs and keeps its exit
 #     code. Paths below a regular file fail for every user, root included.
 BLOCKER="${TMPDIR_TEST}/regular-file"
@@ -191,6 +225,23 @@ assert_eq "exec_reports_lost_link_once" "$(cat "${TMPDIR_TEST}/stderr")" \
 assert_eq "exec_survives_unwritable_terminal" "$(run_blocked "" "$BLOCKER/tty")" "ran:7"
 assert_eq "exec_ledger_failure_is_quiet_when_dropbox_works" \
     "$(run_blocked "$NOTIFY_DIR" /dev/null)$(cat "${TMPDIR_TEST}/stderr")" "ran:7"
+
+# When the dropbox write fails (here, because mv fails), the ledger is used without a warning.
+mkdir -p "${TMPDIR_TEST}/bin"
+printf '#!/bin/sh\nexit 1\n' > "${TMPDIR_TEST}/bin/mv"
+chmod +x "${TMPDIR_TEST}/bin/mv"
+BAD_BOX="${TMPDIR_TEST}/bad-box"
+mkdir "$BAD_BOX"
+PATH="${TMPDIR_TEST}/bin:$PATH" PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID=c1 PROGRAM_LINEAGE_NOTIFY_DIR="$BAD_BOX" \
+    sh "$WRAP" exec --app borg1 --id b1 --ledger "${TMPDIR_TEST}/fallback.jsonl" --out /dev/null -- true 2> "${TMPDIR_TEST}/stderr"
+assert_eq "exec_dropbox_failure_uses_ledger" \
+    "$(wc -l < "${TMPDIR_TEST}/fallback.jsonl" | tr -d ' ')$(ls -A "$BAD_BOX")$(cat "${TMPDIR_TEST}/stderr")" "1"
+
+# Without HOME there is no default ledger, and the command still runs.
+_rc=0
+actual=$(env -i PATH="$PATH" PROGRAM_LINEAGE_APP=claude-code PROGRAM_LINEAGE_ID=c1 \
+    sh "$WRAP" exec --app borg1 --id b1 --out /dev/null -- sh -c 'printf ran; exit 7' 2>/dev/null) || _rc=$?
+assert_eq "exec_survives_missing_home" "${actual}:${_rc}" "ran:7"
 
 # 13. record-edge: recording is the whole job, so a failure is still reported.
 if sh "$WRAP" record-edge --app borg1 --id b1 --parent-app claude-code --parent-id c1 --rel spawn \

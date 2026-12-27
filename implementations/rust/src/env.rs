@@ -102,11 +102,11 @@ pub fn resolve_lineage(
     }
     chain.retain(|group| !group.is_empty());
 
-    let parent = match explicit_parent(self_app, env, cli)? {
+    let parent = match explicit_parent(self_app, self_id, env, cli)? {
         Explicit::None => return Ok(ResolvedLineage::default()),
         Explicit::Parent(parent) => {
             let is_current = matches!(chain.last().map(Vec::as_slice),
-                Some([s]) if s.app == parent.session.app && s.id == parent.session.id);
+                Some([session]) if session.id == parent.session.id);
             if !is_current {
                 chain = vec![vec![parent.session.clone()]];
             }
@@ -166,8 +166,10 @@ enum Explicit {
     Unset,
 }
 
+/// An explicit parent that names the new session itself is ignored.
 fn explicit_parent(
     self_app: &str,
+    self_id: Option<&str>,
     env: &BTreeMap<String, String>,
     cli: &CliParentArgs,
 ) -> Result<Explicit, ValidationError> {
@@ -193,7 +195,9 @@ fn explicit_parent(
         session.log = non_empty(cli.parent_log.as_deref());
         let parent = ParentRef::new(rel, session);
         parent.validate()?;
-        return Ok(Explicit::Parent(parent));
+        if self_id != Some(id) {
+            return Ok(Explicit::Parent(parent));
+        }
     }
 
     if env
@@ -203,7 +207,9 @@ fn explicit_parent(
         return Ok(Explicit::None);
     }
 
-    if let Some(session) = session_from_env(env, PARENT_ENV_PREFIX) {
+    if let Some(session) =
+        session_from_env(env, PARENT_ENV_PREFIX).filter(|s| self_id != Some(s.id.as_str()))
+    {
         let rel = get_valid(env, ENV_PARENT_REL, validate_rel).unwrap_or(REL_SPAWN);
         return Ok(Explicit::Parent(ParentRef::new(rel, session)));
     }

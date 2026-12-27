@@ -245,8 +245,9 @@ done
 [ -n "$TIME_VAL" ] || TIME_VAL=$(date +%s)
 [ -n "$TS_MS" ] || TS_MS="${TIME_VAL}000"
 if [ -z "$LEDGER_PATH" ]; then
-    _xdg=${XDG_STATE_HOME:-"${HOME}/.local/state"}
-    LEDGER_PATH="${_xdg}/program-lineage/edges.jsonl"
+    # Without either variable there is no default ledger, and LEDGER_PATH stays empty.
+    _xdg=${XDG_STATE_HOME:-${HOME:+${HOME}/.local/state}}
+    LEDGER_PATH=${_xdg:+${_xdg}/program-lineage/edges.jsonl}
 fi
 
 valid_ancestors() {
@@ -323,14 +324,19 @@ take_parent_locators() {
 
 resolve_lineage_from_env() {
     # Sets PARENT_* and ANCESTORS (SPEC.md 10.4 and 10.6).
-    [ "$NO_PARENT" -eq 1 ] && return 0
     find_inherited_chain
     _current=${CHAIN##*,}
-    if [ -n "$PARENT_APP" ] && [ -n "$PARENT_ID" ]; then
+    if [ "$NO_PARENT" -eq 1 ] || [ -z "$PARENT_APP" ] || [ -z "$PARENT_ID" ] || [ "$PARENT_ID" = "$ID" ]; then
+        # No usable parent flags. An explicit parent that names this session is ignored.
+        PARENT_APP="" ; PARENT_ID="" ; PARENT_REL="" ; PARENT_AT="" ; PARENT_HOST=""
+        PARENT_MACHINE="" ; PARENT_CWD="" ; PARENT_LOG=""
+    fi
+    if [ -n "$PARENT_APP" ]; then
         [ -n "$PARENT_REL" ] || PARENT_REL="${REL:-spawn}"
-    elif [ "${PROGRAM_LINEAGE_PARENT:-}" = "none" ]; then
+    elif [ "$NO_PARENT" -eq 1 ] || [ "${PROGRAM_LINEAGE_PARENT:-}" = "none" ]; then
         return 0
-    elif validate_token_chars "${PROGRAM_LINEAGE_PARENT_APP:-}" 32 && validate_token_chars "${PROGRAM_LINEAGE_PARENT_ID:-}" 128; then
+    elif validate_token_chars "${PROGRAM_LINEAGE_PARENT_APP:-}" 32 && validate_token_chars "${PROGRAM_LINEAGE_PARENT_ID:-}" 128 &&
+        [ "$PROGRAM_LINEAGE_PARENT_ID" != "$ID" ]; then
         PARENT_APP=$PROGRAM_LINEAGE_PARENT_APP
         PARENT_ID=$PROGRAM_LINEAGE_PARENT_ID
         PARENT_REL=${PROGRAM_LINEAGE_PARENT_REL:-spawn}
@@ -353,7 +359,7 @@ resolve_lineage_from_env() {
     if [ -n "$PARENT_APP" ]; then
         # An explicit parent elsewhere has a different chain, which is not known here.
         ANCESTORS="${PARENT_APP}:${PARENT_ID}"
-        [ "$_current" != "$ANCESTORS" ] || ANCESTORS=$CHAIN
+        [ "${_current#*:}" != "$PARENT_ID" ] || ANCESTORS=$CHAIN
     fi
     while [ "${#ANCESTORS}" -gt "$MAX_ANCESTORS" ]; do
         ANCESTORS=${ANCESTORS#*,}

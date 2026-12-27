@@ -296,7 +296,7 @@ At session startup, resolve parent provenance in strict descending precedence:
 4. **Current session:** the session found by Section 10.5, with default `rel = "spawn"`. If Section 10.5 finds several sessions in an unknown order, no parent is recorded.
 5. **None:** Root session.
 
-Inherited values that do not match the grammar in Section 3 **MUST** be treated as unset. A session **MUST NOT** record itself as its own parent, for example when it is resumed from inside itself.
+Inherited values that do not match the grammar in Section 3 **MUST** be treated as unset. A session **MUST NOT** record itself as its own parent, for example when it is resumed from inside itself. An explicit parent that names the session itself is ignored, as if it had not been given.
 
 **Scrub-all invariant:** Before spawning *any* subprocess (shell tool, hook, plugin, child process), a program **that has its own session** **MUST**, after resolving its parent and ancestors:
 
@@ -337,6 +337,8 @@ For example, when Claude Code follows this specification and Codex does not, a s
 
 Two cases stay invisible. A session cannot remove the variable of an agent that is missing from its copy of Section 10.7. And an agent that starts itself without following this specification overwrites its own variable, so the outer session is lost.
 
+Two references with the same `id` name the same session, even if their `app` differs. For example, `claude:c1` from an older launcher is `claude-code:c1`.
+
 These variables are hints, not proof: any program between the session and the reader can change them.
 
 ### 10.6 Ancestor List
@@ -359,8 +361,8 @@ PROGRAM_LINEAGE_ID=c2
 
 **Sessions** that export the list build it from the environment they inherited:
 
-1. Start with the inherited `PROGRAM_LINEAGE_ANCESTORS`, add the declared session, then add the undeclared sessions as one entry (Section 10.5). Leave out this session itself.
-2. If the parent was given explicitly (Section 10.4, steps 2 and 3) and is not the current session, use only that parent. Its own ancestors are not known here.
+1. Start with the inherited `PROGRAM_LINEAGE_ANCESTORS`, add the declared session, then add the undeclared sessions as one entry (Section 10.5), in the order of the Section 10.7 table. Leave out this session itself.
+2. If the parent was given explicitly (Section 10.4, steps 2 and 3) and its `id` is not the current session's `id`, use only that parent. Its own ancestors are not known here.
 3. If there are no ancestors, or the session has opted out of having a parent, leave the variable unset.
 4. If the value is longer than `MAX_ANCESTORS_BYTES` (Section 13), drop entries from the outermost end until it fits.
 
@@ -368,6 +370,7 @@ PROGRAM_LINEAGE_ID=c2
 
 - **MUST** treat the list as possibly incomplete at its outermost end. Nothing marks missing sessions.
 - **MUST** ignore the whole list if any part is malformed, or if there is no declared session.
+- **MUST NOT** read any meaning into the order of sessions joined by `|`.
 - get the complete visible chain by adding the declared and undeclared sessions, as in step 1.
 
 ### 10.7 Known Agents
