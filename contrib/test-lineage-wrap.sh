@@ -346,6 +346,20 @@ expected=$(env -i PATH="$PATH" HOME="$TMPDIR_TEST" $_own PROGRAM_LINEAGE_APP=bor
     PROGRAM_LINEAGE_HOST=h1 PROGRAM_LINEAGE_ANCESTORS=codex:x1 env | sort)
 assert_eq "exec_keeps_caller_variables" "$actual" "$expected"
 
+# Ctrl-C while the command runs. The command sends SIGINT to the wrapper itself, which is what a
+# terminal does. A shell that was started with SIGINT ignored can never receive it.
+if [ "$(sh -c 'kill -INT $$; echo ignored' 2>/dev/null)" = "ignored" ]; then
+    printf 'SKIP [exec_ctrl_c]: SIGINT is ignored here, so these checks cannot run\n'
+else
+    for _case in "handled:trap : INT; kill -INT \$PPID; exit 7:7" "stopped:kill -INT \$PPID; kill -INT \$\$; sleep 5:130"; do
+        _script=${_case#*:}
+        _osc="${TMPDIR_TEST}/ctrl-c-${_case%%:*}"
+        _rc=0
+        sh "$WRAP" exec --app borg1 --id b1 --no-parent --out "$_osc" -- sh -c "${_script%:*}" 2>/dev/null || _rc=$?
+        assert_eq "exec_ctrl_c_${_case%%:*}" "${_rc}:$(grep -c 'op=clear' "$_osc")" "${_case##*:}:1"
+    done
+fi
+
 # 13. record-edge: recording is the whole job, so a failure is still reported.
 if sh "$WRAP" record-edge --app borg1 --id b1 --parent-app claude-code --parent-id c1 --rel spawn \
     --ledger "$BLOCKER/edges.jsonl" 2>/dev/null; then

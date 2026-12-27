@@ -522,6 +522,10 @@ case "$_LW_CMD" in
         [ -n "$_LW_AT" ]      && export PROGRAM_LINEAGE_AT="$_LW_AT"
         [ -n "$_LW_ANCESTORS" ] && export PROGRAM_LINEAGE_ANCESTORS="$_LW_ANCESTORS"
 
+        # Ctrl-C also reaches this script. Let the command decide what it does, then report the
+        # end of the session. An empty trap would make the command ignore Ctrl-C.
+        _lw_interrupted=0
+        trap '_lw_interrupted=1' INT
         set +e
         "$@"
         _lw_rc=$?
@@ -530,6 +534,11 @@ case "$_LW_CMD" in
         _lw_end_time=$(date +%s)
         [ "$_lw_end_time" -ge "$_LW_TIME_VAL" ] || _lw_end_time=$_LW_TIME_VAL
         (OSC7602_TOKEN=$_lw_saved_tok emit_osc_body "op=clear" "$_LW_PID_VAL" "$_lw_end_time" "$_LW_OUT_PATH") 2>/dev/null || :
+        if [ "$_lw_interrupted" -eq 1 ] && [ "$_lw_rc" -eq 130 ]; then
+            # Ctrl-C stopped the command. End the same way, so that a calling loop stops too.
+            trap - INT
+            kill -INT "$$"
+        fi
         exit "$_lw_rc"
         ;;
     *)
