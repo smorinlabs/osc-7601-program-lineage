@@ -337,6 +337,8 @@ For example, when Claude Code follows this specification and Codex does not, a s
 
 Two cases stay invisible. A session cannot remove the variable of an agent that is missing from its copy of Section 10.7. And an agent that starts itself without following this specification overwrites its own variable, so the outer session is lost.
 
+One case gives a wrong answer. If a session inside Goose opens a new shell that runs `goose term init`, that shell still has the inherited `GOOSE_TERMINAL=1`, so its `AGENT_SESSION_ID` counts as a Goose session.
+
 Two references with the same `id` name the same session, even if their `app` differs. For example, `claude:c1` from an older launcher is `claude-code:c1`.
 
 These variables are hints, not proof: any program between the session and the reader can change them.
@@ -386,8 +388,14 @@ These agents export their own session ID, whether or not they follow this specif
 | Pi | `pi` | `PI_SESSION_ID` |
 | Antigravity | `antigravity` | `ANTIGRAVITY_CONVERSATION_ID` |
 | `borg1` | `borg1` | `BORG1_SESSION_ID` |
+| DeepSeek Harness | `deepseek-harness` | `DSH_SESSION_ID` |
+| Goose | `goose` | `AGENT_SESSION_ID`, only when `GOOSE_TERMINAL` is `1` |
 
-To add an agent, open a pull request that names the variable and a version that sets it.
+DeepSeek Harness also sets its variable in terminals that a person opens from a session's web page. These count as started by that session.
+
+Goose sets `GOOSE_TERMINAL=1` for the commands a session runs. Its shell integration (`goose term init`) sets only `AGENT_SESSION_ID`, in a person's own shell, and other programs may use that general name too. When `GOOSE_TERMINAL` is not exactly `1`, `AGENT_SESSION_ID` does not count as listed here: readers **MUST** ignore it, and the cleanup rule (Section 10.4) does not remove it. The cleanup rule never removes `GOOSE_TERMINAL`.
+
+To add an agent, open a pull request that names the variable and a version that sets it. The list can grow without a new revision of this specification.
 
 `AI_AGENT` is a different thing. It is an [open proposal](https://github.com/agentsmd/agents.md/issues/136) for a variable that names the agent a command runs under, not the session. Programs **MUST NOT** use it as a session ID, and the cleanup rule does not remove it.
 
@@ -570,5 +578,5 @@ ESC ] 7601 ; op=clear ESC \
 
 | Revision | Date | Notes |
 |---|---|---|
-| `0.2` | `2026-12-27` | **Breaking:** environment variables renamed from `LINEAGE_*` to `PROGRAM_LINEAGE_*`; the old names are not read. Sessions must remove other known agents' session variables (10.4). Programs without a session pass lineage through (10.4). Added how to find the current session (10.5), `PROGRAM_LINEAGE_ANCESTORS` (10.6), the known-agent table (10.7), partial adoption (1.1), and the rule that recording never breaks a program (11.1). Sessions are compared by `id` alone, including in the dropbox check (10.5, 11). An inherited dropbox is used only when it belongs to the child's parent (11). Launchers must not set parent variables for programs that do not follow the specification (10.2). Claude Code's `app` is `claude-code`. `OSC 7601` syntax and the JSON records are unchanged. |
+| `0.2` | `2026-12-27` | **Breaking:** environment variables renamed from `LINEAGE_*` to `PROGRAM_LINEAGE_*`; the old names are not read. Sessions must remove other known agents' session variables (10.4). Programs without a session pass lineage through (10.4). Added how to find the current session (10.5), `PROGRAM_LINEAGE_ANCESTORS` (10.6), the known-agent table (10.7), partial adoption (1.1), and the rule that recording never breaks a program (11.1). Sessions are compared by `id` alone, including in the dropbox check (10.5, 11). An inherited dropbox is used only when it belongs to the child's parent (11). Launchers must not set parent variables for programs that do not follow the specification (10.2). Claude Code's `app` is `claude-code`. `OSC 7601` syntax and the JSON records are unchanged. DeepSeek Harness and Goose were added to the known-agent table later (10.7). |
 | `0.1` | `2026-11-27` | Initial draft specification (`OSC 7601`, `LINEAGE_*` env/CLI contract, `LINEAGE_NOTIFY_DIR` dropbox, XDG `edges.jsonl`, canonical JSON schemas, and companion `OSC 7602`) |

@@ -38,6 +38,9 @@ pub const LINEAGE_ENV_PREFIX: &str = "PROGRAM_LINEAGE_";
 const PARENT_ENV_PREFIX: &str = "PROGRAM_LINEAGE_PARENT_";
 
 /// `(app, variable)` for each agent that exports its own session ID (`SPEC.md` §10.7).
+///
+/// `AGENT_SESSION_ID` counts only when `GOOSE_TERMINAL` is `1`. [`current_session`] and
+/// [`scrub_and_build_child_env`] check this.
 pub const KNOWN_AGENTS: &[(&str, &str)] = &[
     ("claude-code", "CLAUDE_CODE_SESSION_ID"),
     ("codex", "CODEX_THREAD_ID"),
@@ -46,6 +49,8 @@ pub const KNOWN_AGENTS: &[(&str, &str)] = &[
     ("pi", "PI_SESSION_ID"),
     ("antigravity", "ANTIGRAVITY_CONVERSATION_ID"),
     ("borg1", "BORG1_SESSION_ID"),
+    ("deepseek-harness", "DSH_SESSION_ID"),
+    ("goose", "AGENT_SESSION_ID"),
 ];
 
 /// Recommended CLI parent override arguments (`SPEC.md` §10.3).
@@ -259,6 +264,9 @@ fn inherited_sessions(self_id: Option<&str>, env: &BTreeMap<String, String>) -> 
     // anything, so one that is still set was set further in than `declared`.
     let mut undeclared: Vec<SessionRef> = Vec::new();
     for (app, var) in KNOWN_AGENTS {
+        if !names_known_agent(var, env) {
+            continue;
+        }
         let Some(id) = get_valid(env, var, validate_id) else {
             continue;
         };
@@ -282,6 +290,11 @@ fn inherited_sessions(self_id: Option<&str>, env: &BTreeMap<String, String>) -> 
         above,
         current,
     }
+}
+
+/// Goose's variable has a general name, so it is Goose's only when `GOOSE_TERMINAL` is `1`.
+fn names_known_agent(var: &str, env: &BTreeMap<String, String>) -> bool {
+    var != "AGENT_SESSION_ID" || env.get("GOOSE_TERMINAL").is_some_and(|v| v == "1")
 }
 
 /// Reads `<prefix>APP`, `<prefix>ID` and the optional fields. Inherited values
@@ -336,8 +349,11 @@ pub fn scrub_and_build_child_env(
     notify_dir: Option<&str>,
 ) -> Result<BTreeMap<String, String>, ValidationError> {
     self_ref.validate()?;
-    let names_other_session =
-        |k: &str, v: &str| v != self_ref.id && KNOWN_AGENTS.iter().any(|(_, var)| *var == k);
+    let names_other_session = |k: &str, v: &str| {
+        v != self_ref.id
+            && KNOWN_AGENTS.iter().any(|(_, var)| *var == k)
+            && names_known_agent(k, inherited)
+    };
     let mut out: BTreeMap<String, String> = inherited
         .iter()
         .filter(|(k, v)| !is_lineage_env_var(k) && !names_other_session(k, v))

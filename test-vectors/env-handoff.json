@@ -737,6 +737,52 @@
           "id": "x1"
         }
       ]
+    },
+    {
+      "name": "deepseek_harness_started_a_script",
+      "env": {
+        "DSH_SESSION_ID": "d1"
+      },
+      "expected": [
+        {
+          "app": "deepseek-harness",
+          "id": "d1"
+        }
+      ]
+    },
+    {
+      "name": "goose_started_a_script",
+      "env": {
+        "GOOSE_TERMINAL": "1",
+        "AGENT_SESSION_ID": "20260217_5"
+      },
+      "expected": [
+        {
+          "app": "goose",
+          "id": "20260217_5"
+        }
+      ]
+    },
+    {
+      "name": "agent_session_id_without_goose_terminal_is_not_a_session",
+      "env": {
+        "AGENT_SESSION_ID": "20260217_5",
+        "CLAUDE_CODE_SESSION_ID": "c1"
+      },
+      "expected": [
+        {
+          "app": "claude-code",
+          "id": "c1"
+        }
+      ]
+    },
+    {
+      "name": "goose_terminal_must_be_exactly_1",
+      "env": {
+        "GOOSE_TERMINAL": "true",
+        "AGENT_SESSION_ID": "20260217_5"
+      },
+      "expected": []
     }
   ],
   "scrub_cases": [
@@ -795,6 +841,43 @@
         "PROGRAM_LINEAGE_ID": "b1",
         "PROGRAM_LINEAGE_ANCESTORS": "claude-code:c1",
         "PROGRAM_LINEAGE_NOTIFY_DIR": "/tmp/new-notify"
+      }
+    },
+    {
+      "name": "goose_and_deepseek_harness_sessions_are_removed",
+      "inherited_env": {
+        "DSH_SESSION_ID": "d1",
+        "GOOSE_TERMINAL": "1",
+        "AGENT_SESSION_ID": "20260217_5"
+      },
+      "child_self": {
+        "app": "borg1",
+        "id": "b1"
+      },
+      "child_ancestors": "deepseek-harness:d1|goose:20260217_5",
+      "child_notify_dir": null,
+      "expected_env": {
+        "GOOSE_TERMINAL": "1",
+        "PROGRAM_LINEAGE_APP": "borg1",
+        "PROGRAM_LINEAGE_ID": "b1",
+        "PROGRAM_LINEAGE_ANCESTORS": "deepseek-harness:d1|goose:20260217_5"
+      }
+    },
+    {
+      "name": "agent_session_id_without_goose_terminal_is_kept",
+      "inherited_env": {
+        "AGENT_SESSION_ID": "20260217_5"
+      },
+      "child_self": {
+        "app": "borg1",
+        "id": "b1"
+      },
+      "child_ancestors": null,
+      "child_notify_dir": null,
+      "expected_env": {
+        "AGENT_SESSION_ID": "20260217_5",
+        "PROGRAM_LINEAGE_APP": "borg1",
+        "PROGRAM_LINEAGE_ID": "b1"
       }
     }
   ]
