@@ -33,6 +33,11 @@ _LW_MAX_ANCESTORS=4096
 _lw_lower=abcdefghijklmnopqrstuvwxyz
 _lw_alnum=ABCDEFGHIJKLMNOPQRSTUVWXYZ${_lw_lower}0123456789
 _lw_sid=""
+# This script finds its own tools even if they are not on the caller's PATH. The command that
+# exec runs gets the caller's PATH back.
+_LW_CALLER_PATH=${PATH-}
+_LW_TOOL_PATH=${PATH:+${PATH}:}/usr/bin:/bin
+PATH=$_LW_TOOL_PATH
 
 b64_encode() {
     # Standard RFC 4648 Base64 on a single line.
@@ -69,7 +74,8 @@ valid_path() {
     # At most 1024 bytes of UTF-8 without control characters (C0, DEL, and C1).
     [ "$(($(printf '%s' "$1" | wc -c)))" -le 1024 ] && ! has_ctrl "$1" || return 1
     [ -n "$(printf '%s' "$1" | LC_ALL=C tr -d '\001-\177')" ] || return 0 # plain ASCII
-    printf '%s' "$1" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || return 1
+    # Some small systems have no iconv. The encoding cannot be checked there.
+    ! command -v iconv >/dev/null || printf '%s' "$1" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || return 1
     ! printf '%s' "$1" | LC_ALL=C grep -q "$(printf '\302[\200-\237]')"
 }
 
@@ -117,6 +123,14 @@ validate_auth_token() {
     return 0
 }
 
+valid_number() {
+    # A positive integer of at most $2 digits, without leading zeros.
+    case "$1" in
+        0* | *[!0123456789]*) return 1 ;;
+    esac
+    [ "${#1}" -le "$2" ]
+}
+
 check_option() {
     # Stops the script when option $1 was given a value $3 that is not a valid $2.
     [ -n "$3" ] || return 0
@@ -126,7 +140,10 @@ check_option() {
         host) validate_host_chars "$3" ;;
         path) valid_path "$3" ;;
         rel) validate_rel_chars "$3" ;;
-        number) case "$3" in 0* | *[!0123456789]*) false ;; esac ;;
+        # Readers store a pid in 32 bits and milliseconds in 64 bits.
+        pid) valid_number "$3" 10 && [ "$3" -le 4294967295 ] ;;
+        seconds) valid_number "$3" 16 ;;
+        milliseconds) valid_number "$3" 19 ;;
     esac || { printf 'lineage-wrap: invalid %s\n' "$1" >&2; exit 1; }
 }
 
@@ -179,7 +196,8 @@ write_edge_record() {
 
     _lw_stored=0
     if [ -n "$_lw_notify_dir" ] && [ -d "$_lw_notify_dir" ]; then
-        _lw_stem="${_lw_ts_ms}-${_lw_pid}-$$"
+        # Process IDs repeat across containers, so the name also holds the new session's ID.
+        _lw_stem="${_lw_ts_ms}-${_lw_pid}-$$-${_LW_ID}"
         _lw_tmp="${_lw_notify_dir}/.tmp-${_lw_stem}"
         _lw_dst="${_lw_notify_dir}/${_lw_stem}.json"
         if { (umask 077 && printf '%s\n' "$_lw_json" > "$_lw_tmp") && mv "$_lw_tmp" "$_lw_dst"; } 2>/dev/null; then
@@ -229,7 +247,7 @@ _LW_CHILD_APP="" ; _LW_CHILD_ID="" ; _LW_CHILD_HOST="" ; _LW_CHILD_MACHINE="" ; 
 _LW_REL="" ; _LW_NO_PARENT=0 ; _LW_ANCESTORS=""
 _LW_NOTIFY_DIR=""
 _LW_LEDGER_PATH=""
-_LW_PID_VAL="$$"
+_LW_PID_VAL=""
 _LW_TIME_VAL=""
 _LW_TS_MS=""
 _LW_OUT_PATH=""
@@ -294,10 +312,11 @@ check_option --child-host host "$_LW_CHILD_HOST"
 check_option --child-machine token "$_LW_CHILD_MACHINE"
 check_option --child-cwd path "$_LW_CHILD_CWD"
 check_option --child-log path "$_LW_CHILD_LOG"
-check_option --pid number "$_LW_PID_VAL"
-check_option --time number "$_LW_TIME_VAL"
-check_option --ts-ms number "$_LW_TS_MS"
+check_option --pid pid "$_LW_PID_VAL"
+check_option --time seconds "$_LW_TIME_VAL"
+check_option --ts-ms milliseconds "$_LW_TS_MS"
 
+[ -n "$_LW_PID_VAL" ] || _LW_PID_VAL=$$
 [ -n "$_LW_TIME_VAL" ] || _LW_TIME_VAL=$(date +%s)
 [ -n "$_LW_TS_MS" ] || _LW_TS_MS="${_LW_TIME_VAL}000"
 if [ -z "$_LW_LEDGER_PATH" ]; then
@@ -554,16 +573,19 @@ case "$_LW_CMD" in
         # end of the session. An empty trap would make the command ignore Ctrl-C.
         _lw_interrupted=0
         trap '_lw_interrupted=1' INT
+        PATH=$_LW_CALLER_PATH
         set +e
         "$@"
         _lw_rc=$?
         set -e
+        PATH=$_LW_TOOL_PATH
 
-        _lw_end_time=$(date +%s)
+        _lw_end_time=$(date +%s) || _lw_end_time=$_LW_TIME_VAL
         [ "$_lw_end_time" -ge "$_LW_TIME_VAL" ] || _lw_end_time=$_LW_TIME_VAL
         (OSC7602_TOKEN=$_lw_saved_tok emit_osc_body "op=clear" "$_LW_PID_VAL" "$_lw_end_time" "$_LW_OUT_PATH") 2>/dev/null || :
         if [ "$_lw_interrupted" -eq 1 ] && [ "$_lw_rc" -eq 130 ]; then
-            # Ctrl-C stopped the command. End the same way, so that a calling loop stops too.
+            # Ctrl-C stopped the command, or the command says so with 130, which a shell cannot
+            # tell apart. End by the same signal, so that a calling loop stops too.
             trap - INT
             kill -INT "$$"
         fi

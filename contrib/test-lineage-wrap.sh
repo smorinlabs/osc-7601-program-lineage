@@ -93,6 +93,9 @@ assert_eq "exec_scrub_all_and_export_self" "$actual_env" "$expected_env"
 # Dropbox should contain exactly one *.json file and no leftover .tmp-* files.
 notify_count=$(find "$NOTIFY_DIR" -maxdepth 1 -name '*.json' | wc -l | tr -d ' ')
 assert_eq "exec_notify_file_created" "$notify_count" "1"
+# The new session's ID keeps names unique, even for equal process IDs in several containers.
+named_count=$(find "$NOTIFY_DIR" -maxdepth 1 -name '*-child-002.json' | wc -l | tr -d ' ')
+assert_eq "dropbox_name_has_child_id" "$named_count" "1"
 tmp_count=$(find "$NOTIFY_DIR" -maxdepth 1 -name '.tmp-*' | wc -l | tr -d ' ')
 assert_eq "exec_no_tmp_leftover" "$tmp_count" "0"
 
@@ -358,6 +361,15 @@ else
         sh "$WRAP" exec --app borg1 --id b1 --no-parent --out "$_osc" -- sh -c "${_script%:*}" 2>/dev/null || _rc=$?
         assert_eq "exec_ctrl_c_${_case%%:*}" "${_rc}:$(grep -c 'op=clear' "$_osc")" "${_case##*:}:1"
     done
+    # A shell reports 130 both for "stopped by SIGINT" and for "exit 130"; Perl can tell them apart.
+    if command -v perl > /dev/null; then
+        for _case in "stopped:kill -INT \$PPID; kill -INT \$\$; sleep 5:2" "own_exit_130:exit 130:0"; do
+            _script=${_case#*:}
+            _signal=$(perl -e 'system(@ARGV); print $? & 127' sh "$WRAP" exec --app borg1 --id b1 --no-parent \
+                --out /dev/null -- sh -c "${_script%:*}" 2>/dev/null)
+            assert_eq "exec_ends_like_command_${_case%%:*}" "$_signal" "${_case##*:}"
+        done
+    fi
 fi
 
 # Every option with a grammar is checked, and nothing is written when one is invalid.
@@ -390,6 +402,9 @@ done << 'OPTIONS'
 --time 12x
 --ts-ms abc
 --ts-ms 007
+--pid 4294967296
+--time 99999999999999999
+--ts-ms 99999999999999999999
 OPTIONS
 _option=--parent-host
 _rc=0
@@ -398,6 +413,33 @@ _msg=$(sh "$WRAP" exec --app borg1 --id b1 --parent-app codex --parent-id x1 --p
 assert_eq "exec_rejects_invalid_parent_host" "${_rc}:${_msg}" "1:lineage-wrap: invalid --parent-host"
 [ ! -e "$_bad_log" ] || { printf 'FAIL [invalid_options_write_nothing]\n' >&2; exit 1; }
 printf 'PASS [invalid_options_write_nothing]\n'
+
+# An empty --pid means that none was given.
+actual=$(OSC7602_TOKEN=aGVsbG8td29ybGQtbm9uY2Utc2VjcmV0 sh "$WRAP" emit-clear --pid "" | cut -d ';' -f 2 | cut -d : -f 1)
+case "$actual" in
+    pid=[1-9]*) printf 'PASS [empty_pid_uses_default]\n' ;;
+    *) printf 'FAIL [empty_pid_uses_default]: %s\n' "$actual" >&2; exit 1 ;;
+esac
+
+# The script finds its own tools when they are not on the caller's PATH, and the command still
+# gets that PATH.
+_sh=$(command -v sh)
+_edges="${TMPDIR_TEST}/no-tools.jsonl"
+_rc=0
+actual=$(env -i PATH=/nonexistent HOME="$TMPDIR_TEST" PROGRAM_LINEAGE_APP=codex PROGRAM_LINEAGE_ID=x1 "$_sh" "$WRAP" exec \
+    --app borg1 --id b1 --cwd /w --ledger "$_edges" --out /dev/null -- "$_sh" -c 'printf %s "$PATH"; exit 7') || _rc=$?
+assert_eq "exec_without_tools_on_path" "${actual}:${_rc}:$(grep -c '"id":"x1"' "$_edges")" "/nonexistent:7:1"
+
+# A failing date after the command changes neither its exit code nor the closing sequence.
+mkdir "${TMPDIR_TEST}/bad-date"
+printf '#!/bin/sh\nexit 1\n' > "${TMPDIR_TEST}/bad-date/date"
+chmod +x "${TMPDIR_TEST}/bad-date/date"
+_rc=0
+actual=$(PATH="${TMPDIR_TEST}/bad-date:$PATH" sh "$WRAP" exec --app borg1 --id b1 --no-parent --time 1700000000 -- sh -c 'exit 7') || _rc=$?
+case "${_rc}:${actual}" in
+    7:*op=clear*) printf 'PASS [exec_survives_failing_date]\n' ;;
+    *) printf 'FAIL [exec_survives_failing_date]: %s\n' "$_rc" >&2; exit 1 ;;
+esac
 
 # 13. record-edge: recording is the whole job, so a failure is still reported.
 if sh "$WRAP" record-edge --app borg1 --id b1 --parent-app claude-code --parent-id c1 --rel spawn \
