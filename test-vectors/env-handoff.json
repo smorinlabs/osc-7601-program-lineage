@@ -783,6 +783,104 @@
         "AGENT_SESSION_ID": "20260217_5"
       },
       "expected": []
+    },
+    {
+      "name": "every_known_agent_in_table_order",
+      "env": {
+        "CLAUDE_CODE_SESSION_ID": "s1",
+        "CODEX_THREAD_ID": "s2",
+        "OPENCODE_SESSION_ID": "s3",
+        "MUSE_SESSION_ID": "s4",
+        "PI_SESSION_ID": "s5",
+        "ANTIGRAVITY_CONVERSATION_ID": "s6",
+        "BORG1_SESSION_ID": "s7",
+        "DSH_SESSION_ID": "s8",
+        "AGENT_SESSION_ID": "s9",
+        "CURSOR_CONVERSATION_ID": "s10",
+        "COPILOT_AGENT_SESSION_ID": "s11",
+        "GROK_SESSION_ID": "s12",
+        "KIMI_CODE_SESSION_ID": "s13",
+        "QWEN_CODE_SESSION_ID": "s14",
+        "HERMES_SESSION_ID": "s15",
+        "KIRO_SESSION_ID": "s16",
+        "AMP_CURRENT_THREAD_ID": "s17",
+        "FACTORY_SESSION_ID": "s18",
+        "GOOSE_TERMINAL": "1"
+      },
+      "expected": [
+        {
+          "app": "claude-code",
+          "id": "s1"
+        },
+        {
+          "app": "codex",
+          "id": "s2"
+        },
+        {
+          "app": "opencode",
+          "id": "s3"
+        },
+        {
+          "app": "muse",
+          "id": "s4"
+        },
+        {
+          "app": "pi",
+          "id": "s5"
+        },
+        {
+          "app": "antigravity",
+          "id": "s6"
+        },
+        {
+          "app": "borg1",
+          "id": "s7"
+        },
+        {
+          "app": "deepseek-harness",
+          "id": "s8"
+        },
+        {
+          "app": "goose",
+          "id": "s9"
+        },
+        {
+          "app": "cursor",
+          "id": "s10"
+        },
+        {
+          "app": "github-copilot",
+          "id": "s11"
+        },
+        {
+          "app": "grok-build",
+          "id": "s12"
+        },
+        {
+          "app": "kimi-code",
+          "id": "s13"
+        },
+        {
+          "app": "qwen-code",
+          "id": "s14"
+        },
+        {
+          "app": "hermes-agent",
+          "id": "s15"
+        },
+        {
+          "app": "kiro",
+          "id": "s16"
+        },
+        {
+          "app": "amp",
+          "id": "s17"
+        },
+        {
+          "app": "droid",
+          "id": "s18"
+        }
+      ]
     }
   ],
   "scrub_cases": [
@@ -878,6 +976,42 @@
         "AGENT_SESSION_ID": "20260217_5",
         "PROGRAM_LINEAGE_APP": "borg1",
         "PROGRAM_LINEAGE_ID": "b1"
+      }
+    },
+    {
+      "name": "every_known_agent_is_removed",
+      "inherited_env": {
+        "CLAUDE_CODE_SESSION_ID": "s1",
+        "CODEX_THREAD_ID": "s2",
+        "OPENCODE_SESSION_ID": "s3",
+        "MUSE_SESSION_ID": "s4",
+        "PI_SESSION_ID": "s5",
+        "ANTIGRAVITY_CONVERSATION_ID": "s6",
+        "BORG1_SESSION_ID": "s7",
+        "DSH_SESSION_ID": "s8",
+        "AGENT_SESSION_ID": "s9",
+        "CURSOR_CONVERSATION_ID": "s10",
+        "COPILOT_AGENT_SESSION_ID": "s11",
+        "GROK_SESSION_ID": "s12",
+        "KIMI_CODE_SESSION_ID": "s13",
+        "QWEN_CODE_SESSION_ID": "s14",
+        "HERMES_SESSION_ID": "s15",
+        "KIRO_SESSION_ID": "s16",
+        "AMP_CURRENT_THREAD_ID": "s17",
+        "FACTORY_SESSION_ID": "s18",
+        "GOOSE_TERMINAL": "1"
+      },
+      "child_self": {
+        "app": "borg1",
+        "id": "b1"
+      },
+      "child_ancestors": "claude-code:s1|codex:s2|opencode:s3|muse:s4|pi:s5|antigravity:s6|borg1:s7|deepseek-harness:s8|goose:s9|cursor:s10|github-copilot:s11|grok-build:s12|kimi-code:s13|qwen-code:s14|hermes-agent:s15|kiro:s16|amp:s17|droid:s18",
+      "child_notify_dir": null,
+      "expected_env": {
+        "GOOSE_TERMINAL": "1",
+        "PROGRAM_LINEAGE_APP": "borg1",
+        "PROGRAM_LINEAGE_ID": "b1",
+        "PROGRAM_LINEAGE_ANCESTORS": "claude-code:s1|codex:s2|opencode:s3|muse:s4|pi:s5|antigravity:s6|borg1:s7|deepseek-harness:s8|goose:s9|cursor:s10|github-copilot:s11|grok-build:s12|kimi-code:s13|qwen-code:s14|hermes-agent:s15|kiro:s16|amp:s17|droid:s18"
       }
     }
   ]

@@ -393,12 +393,23 @@ These agents export their own session ID, whether or not they follow this specif
 | `borg1` | `borg1` | `BORG1_SESSION_ID` |
 | DeepSeek Harness | `deepseek-harness` | `DSH_SESSION_ID` |
 | Goose | `goose` | `AGENT_SESSION_ID`, only when `GOOSE_TERMINAL` is `1` |
+| Cursor | `cursor` | `CURSOR_CONVERSATION_ID` |
+| GitHub Copilot | `github-copilot` | `COPILOT_AGENT_SESSION_ID` |
+| Grok Build | `grok-build` | `GROK_SESSION_ID` |
+| Kimi Code | `kimi-code` | `KIMI_CODE_SESSION_ID` |
+| Qwen Code | `qwen-code` | `QWEN_CODE_SESSION_ID` |
+| Hermes Agent | `hermes-agent` | `HERMES_SESSION_ID` |
+| Kiro | `kiro` | `KIRO_SESSION_ID` |
+| Amp | `amp` | `AMP_CURRENT_THREAD_ID` |
+| Factory Droid | `droid` | `FACTORY_SESSION_ID` |
 
 DeepSeek Harness also sets its variable in terminals that a person opens from a session's web page. These count as started by that session.
 
 Goose sets `GOOSE_TERMINAL=1` for the commands a session runs. Its shell integration (`goose term init`) sets only `AGENT_SESSION_ID`, in a person's own shell, and other programs may use that general name too. When `GOOSE_TERMINAL` is not exactly `1`, `AGENT_SESSION_ID` does not count as listed here: readers **MUST** ignore it, and the cleanup rule (Section 10.4) does not remove it. The cleanup rule never removes `GOOSE_TERMINAL`.
 
 By default, a Goose session ID is a date and a number, such as `20260217_5`, so different machines can use the same one. The optional `machine` field tells such sessions apart in records.
+
+In Kiro (seen up to CLI 3.13.0), workflow steps and forked sessions have the ID of the session they came from, not their own.
 
 To add an agent, open a pull request that names the variable and a version that sets it. The list can grow without a new revision of this specification. Programs that start sessions should take a new row before programs that only read, because of the first wrong answer in Section 10.5.
 
@@ -583,5 +594,5 @@ ESC ] 7601 ; op=clear ESC \
 
 | Revision | Date | Notes |
 |---|---|---|
-| `0.2` | `2026-12-27` | **Breaking:** environment variables renamed from `LINEAGE_*` to `PROGRAM_LINEAGE_*`; the old names are not read. Sessions must remove other known agents' session variables (10.4). Programs without a session pass lineage through (10.4). Added how to find the current session (10.5), `PROGRAM_LINEAGE_ANCESTORS` (10.6), the known-agent table (10.7), partial adoption (1.1), and the rule that recording never breaks a program (11.1). Sessions are compared by `id` alone, including in the dropbox check (10.5, 11). An inherited dropbox is used only when it belongs to the child's parent (11). Launchers must not set parent variables for programs that do not follow the specification (10.2). Claude Code's `app` is `claude-code`. `OSC 7601` syntax and the JSON records are unchanged. DeepSeek Harness and Goose were added to the known-agent table later (10.7). |
+| `0.2` | `2026-12-27` | **Breaking:** environment variables renamed from `LINEAGE_*` to `PROGRAM_LINEAGE_*`; the old names are not read. Sessions must remove other known agents' session variables (10.4). Programs without a session pass lineage through (10.4). Added how to find the current session (10.5), `PROGRAM_LINEAGE_ANCESTORS` (10.6), the known-agent table (10.7), partial adoption (1.1), and the rule that recording never breaks a program (11.1). Sessions are compared by `id` alone, including in the dropbox check (10.5, 11). An inherited dropbox is used only when it belongs to the child's parent (11). Launchers must not set parent variables for programs that do not follow the specification (10.2). Claude Code's `app` is `claude-code`. `OSC 7601` syntax and the JSON records are unchanged. The rows from DeepSeek Harness on were added to the known-agent table later (10.7). |
 | `0.1` | `2026-11-27` | Initial draft specification (`OSC 7601`, `LINEAGE_*` env/CLI contract, `LINEAGE_NOTIFY_DIR` dropbox, XDG `edges.jsonl`, canonical JSON schemas, and companion `OSC 7602`) |

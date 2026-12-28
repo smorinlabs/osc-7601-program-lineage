@@ -130,7 +130,7 @@ exec_child_env() {
     # shellcheck disable=SC2086
     env -i PATH="$PATH" HOME="$TMPDIR_TEST" "$@" \
         sh "$WRAP" exec --app "${T_APP:-borg1}" --id "${T_ID:-b1}" --ledger "$NEST_LEDGER" --out /dev/null \
-        ${T_FLAGS:-} -- sh -c "env | grep -E '^(PROGRAM_LINEAGE_|LINEAGE_|CLAUDE_CODE_SESSION_ID|CODEX_THREAD_ID|OPENCODE_SESSION_ID|DSH_SESSION_ID|AGENT_SESSION_ID|GOOSE_TERMINAL)' | sort | tr '\n' ' '"
+        ${T_FLAGS:-} -- sh -c "env | grep -E '^(PROGRAM_LINEAGE_|LINEAGE_|[A-Z0-9_]*_(SESSION|THREAD|CONVERSATION)_ID=|GOOSE_TERMINAL)' | sort | tr '\n' ' '"
 }
 
 # 7. exec: an inner agent that does not follow the spec is the parent; the chain is passed on.
@@ -236,6 +236,25 @@ done
 actual=$(exec_child_env AGENT_SESSION_ID=20260217_5)
 assert_eq "exec_agent_session_id_alone_kept" "$actual" \
     "AGENT_SESSION_ID=20260217_5 PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+
+# The agents in the script, in the test vectors, and in the table of SPEC.md 10.7 are the same, in the same order.
+known_agents=$(awk -F'|' '
+    /^### 10\.7 / { on = 1; next }
+    /^#/ { on = 0 }
+    on && split($3, app, "`") == 3 && split($4, var, "`") >= 3 { print app[2] ":" var[2] }' "${SCRIPT_DIR}/../SPEC.md")
+_env="GOOSE_TERMINAL=1" _chain="" _n=0
+for _agent in $known_agents; do
+    _n=$((_n + 1))
+    _env="$_env ${_agent#*:}=s$_n"
+    _chain="${_chain}${_chain:+|}${_agent%%:*}:s$_n"
+done
+NEST_LEDGER="${TMPDIR_TEST}/known/edges.jsonl"
+# shellcheck disable=SC2086
+actual=$(exec_child_env $_env)
+assert_eq "exec_every_known_agent" "$actual" \
+    "GOOSE_TERMINAL=1 PROGRAM_LINEAGE_ANCESTORS=$_chain PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+assert_eq "vectors_hold_every_known_agent" \
+    "$(grep -cF "\"child_ancestors\": \"$_chain\"" "${SCRIPT_DIR}/../test-vectors/env-handoff.json")" "1"
 
 # A session resumed directly inside itself does not take an old ancestor as a new parent.
 NEST_LEDGER="${TMPDIR_TEST}/resumed/edges.jsonl"

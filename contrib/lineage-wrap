@@ -45,7 +45,10 @@ _lw_restore=$(
 ) || _lw_restore=""
 
 # app:variable for each agent that exports its own session ID (SPEC.md 10.7).
-_LW_KNOWN_AGENTS="claude-code:CLAUDE_CODE_SESSION_ID codex:CODEX_THREAD_ID opencode:OPENCODE_SESSION_ID muse:MUSE_SESSION_ID pi:PI_SESSION_ID antigravity:ANTIGRAVITY_CONVERSATION_ID borg1:BORG1_SESSION_ID deepseek-harness:DSH_SESSION_ID goose:AGENT_SESSION_ID"
+_LW_KNOWN_AGENTS="claude-code:CLAUDE_CODE_SESSION_ID codex:CODEX_THREAD_ID opencode:OPENCODE_SESSION_ID muse:MUSE_SESSION_ID pi:PI_SESSION_ID antigravity:ANTIGRAVITY_CONVERSATION_ID borg1:BORG1_SESSION_ID deepseek-harness:DSH_SESSION_ID goose:AGENT_SESSION_ID
+cursor:CURSOR_CONVERSATION_ID github-copilot:COPILOT_AGENT_SESSION_ID grok-build:GROK_SESSION_ID
+kimi-code:KIMI_CODE_SESSION_ID qwen-code:QWEN_CODE_SESSION_ID hermes-agent:HERMES_SESSION_ID
+kiro:KIRO_SESSION_ID amp:AMP_CURRENT_THREAD_ID droid:FACTORY_SESSION_ID"
 _LW_MAX_ANCESTORS=4096
 # Spelled out because a range such as a-z also matches accented letters in some locales.
 _lw_lower=abcdefghijklmnopqrstuvwxyz
