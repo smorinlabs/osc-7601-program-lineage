@@ -130,7 +130,7 @@ exec_child_env() {
     # shellcheck disable=SC2086
     env -i PATH="$PATH" HOME="$TMPDIR_TEST" "$@" \
         sh "$WRAP" exec --app "${T_APP:-borg1}" --id "${T_ID:-b1}" --ledger "$NEST_LEDGER" --out /dev/null \
-        ${T_FLAGS:-} -- sh -c "env | grep -E '^(PROGRAM_LINEAGE_|LINEAGE_|CLAUDE_CODE_SESSION_ID|CODEX_THREAD_ID|OPENCODE_SESSION_ID)' | sort | tr '\n' ' '"
+        ${T_FLAGS:-} -- sh -c "env | grep -E '^(PROGRAM_LINEAGE_|LINEAGE_|CLAUDE_CODE_SESSION_ID|CODEX_THREAD_ID|OPENCODE_SESSION_ID|DSH_SESSION_ID|AGENT_SESSION_ID|GOOSE_TERMINAL)' | sort | tr '\n' ' '"
 }
 
 # 7. exec: an inner agent that does not follow the spec is the parent; the chain is passed on.
@@ -222,6 +222,20 @@ esac
 actual=$(exec_child_env CODEX_THREAD_ID=x1 OPENCODE_SESSION_ID=x1)
 assert_eq "exec_one_id_is_one_session" "$actual" \
     "PROGRAM_LINEAGE_ANCESTORS=codex:x1 PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+
+# AGENT_SESSION_ID is Goose's only when GOOSE_TERMINAL=1. Otherwise it is neither read nor removed.
+NEST_LEDGER="${TMPDIR_TEST}/goose/edges.jsonl"
+actual=$(exec_child_env DSH_SESSION_ID=d1 GOOSE_TERMINAL=1 AGENT_SESSION_ID=20260217_5)
+assert_eq "exec_deepseek_and_goose_known" "$actual" \
+    "GOOSE_TERMINAL=1 PROGRAM_LINEAGE_ANCESTORS=deepseek-harness:d1|goose:20260217_5 PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+for _marker in GOOSE_TERMINAL= GOOSE_TERMINAL=true; do
+    actual=$(exec_child_env "$_marker" AGENT_SESSION_ID=20260217_5 CODEX_THREAD_ID=x1)
+    assert_eq "exec_agent_session_id_of_no_known_agent_${_marker}" "$actual" \
+        "AGENT_SESSION_ID=20260217_5 $_marker PROGRAM_LINEAGE_ANCESTORS=codex:x1 PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
+done
+actual=$(exec_child_env AGENT_SESSION_ID=20260217_5)
+assert_eq "exec_agent_session_id_alone_kept" "$actual" \
+    "AGENT_SESSION_ID=20260217_5 PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 "
 
 # A session resumed directly inside itself does not take an old ancestor as a new parent.
 NEST_LEDGER="${TMPDIR_TEST}/resumed/edges.jsonl"

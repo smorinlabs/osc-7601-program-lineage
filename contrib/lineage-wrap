@@ -45,7 +45,7 @@ _lw_restore=$(
 ) || _lw_restore=""
 
 # app:variable for each agent that exports its own session ID (SPEC.md 10.7).
-_LW_KNOWN_AGENTS="claude-code:CLAUDE_CODE_SESSION_ID codex:CODEX_THREAD_ID opencode:OPENCODE_SESSION_ID muse:MUSE_SESSION_ID pi:PI_SESSION_ID antigravity:ANTIGRAVITY_CONVERSATION_ID borg1:BORG1_SESSION_ID"
+_LW_KNOWN_AGENTS="claude-code:CLAUDE_CODE_SESSION_ID codex:CODEX_THREAD_ID opencode:OPENCODE_SESSION_ID muse:MUSE_SESSION_ID pi:PI_SESSION_ID antigravity:ANTIGRAVITY_CONVERSATION_ID borg1:BORG1_SESSION_ID deepseek-harness:DSH_SESSION_ID goose:AGENT_SESSION_ID"
 _LW_MAX_ANCESTORS=4096
 # Spelled out because a range such as a-z also matches accented letters in some locales.
 _lw_lower=abcdefghijklmnopqrstuvwxyz
@@ -234,6 +234,11 @@ write_edge_record() {
     [ "$_lw_stored" -eq 1 ]
 }
 
+names_known_agent() {
+    # Goose's variable has a general name. It is Goose's only when GOOSE_TERMINAL is 1 (SPEC.md 10.7).
+    [ "$1" != "AGENT_SESSION_ID" ] || [ "${GOOSE_TERMINAL:-}" = "1" ]
+}
+
 scrub_lineage_env() {
     # Unset every PROGRAM_LINEAGE_* variable, every other agent's session variable, and
     # OSC7602_TOKEN in the current shell.
@@ -243,6 +248,7 @@ scrub_lineage_env() {
         unset "$_lw_v"
     done
     for _lw_agent in $_LW_KNOWN_AGENTS; do
+        names_known_agent "${_lw_agent#*:}" || continue
         eval "_lw_sid=\${${_lw_agent#*:}:-}"
         [ "$_lw_sid" = "$_LW_ID" ] || unset "${_lw_agent#*:}"
     done
@@ -403,6 +409,7 @@ find_inherited_sessions() {
     fi
     _lw_inner=""
     for _lw_agent in $_LW_KNOWN_AGENTS; do
+        names_known_agent "${_lw_agent#*:}" || continue
         eval "_lw_sid=\${${_lw_agent#*:}:-}"
         validate_token_chars "$_lw_sid" 128 && [ "$_lw_sid" != "$_lw_declared_id" ] && [ "$_lw_sid" != "$_LW_ID" ] || continue
         case "${_lw_inner}|" in
