@@ -51,6 +51,15 @@ pub const KNOWN_AGENTS: &[(&str, &str)] = &[
     ("borg1", "BORG1_SESSION_ID"),
     ("deepseek-harness", "DSH_SESSION_ID"),
     ("goose", "AGENT_SESSION_ID"),
+    ("cursor", "CURSOR_CONVERSATION_ID"),
+    ("github-copilot", "COPILOT_AGENT_SESSION_ID"),
+    ("grok-build", "GROK_SESSION_ID"),
+    ("kimi-code", "KIMI_CODE_SESSION_ID"),
+    ("qwen-code", "QWEN_CODE_SESSION_ID"),
+    ("hermes-agent", "HERMES_SESSION_ID"),
+    ("kiro", "KIRO_SESSION_ID"),
+    ("amp", "AMP_CURRENT_THREAD_ID"),
+    ("droid", "FACTORY_SESSION_ID"),
 ];
 
 /// Recommended CLI parent override arguments (`SPEC.md` §10.3).

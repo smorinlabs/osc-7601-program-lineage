@@ -55,9 +55,9 @@ ECMA-48 has no formal OSC registry. Known public allocations consulted to avoid 
 
 ## 3. Coding-Agent Ecosystem Findings
 
-Across real coding-agent CLIs (Claude Code, Codex, OpenCode, Muse, Pi, `borg1`, DeepSeek Harness, Goose) and cross-worktree orchestrators (`agent-fork`, session mappers):
+Across real coding-agent CLIs (Claude Code, Codex, OpenCode, Muse, Pi, `borg1`, DeepSeek Harness, Goose, Cursor, GitHub Copilot, Grok Build, Kimi Code, Qwen Code, Hermes Agent, Kiro, Amp, Factory Droid) and cross-worktree orchestrators (`agent-fork`, session mappers):
 
-1. **Fragmented self-ID env vars:** Every agent invented a different variable (`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `OPENCODE_SESSION_ID`, `MUSE_SESSION_ID`, `PI_SESSION_ID`, `BORG1_SESSION_ID`, `DSH_SESSION_ID`, `AGENT_SESSION_ID`) and none exports a shared cross-agent contract. When agents nest, a script inherits several of them and cannot tell which is innermost, so `rev 0.2` makes sessions remove the others' variables before starting anything.
+1. **Fragmented self-ID env vars:** Every agent invented a different variable (`CLAUDE_CODE_SESSION_ID`, `CODEX_THREAD_ID`, `OPENCODE_SESSION_ID`, `MUSE_SESSION_ID`, `PI_SESSION_ID`, `BORG1_SESSION_ID`, `DSH_SESSION_ID`, `AGENT_SESSION_ID`, and others in `SPEC.md` Section 10.7) and none exports a shared cross-agent contract. When agents nest, a script inherits several of them and cannot tell which is innermost, so `rev 0.2` makes sessions remove the others' variables before starting anything.
 2. **Missing persisted parent lineage:** Agents that omit `parent_session_id` force external tools into brittle heuristics (over 1,000 lines of transcript graph inference and out-of-band claim files).
 3. **Heterogeneous checkpoint IDs:** Some logs use monotonic integer `seq` (`borg1`), while others use entry UUIDs (Claude Code, Pi). Making `at` an opaque ASCII token supports all of them.
 4. **Live-parent `flock` contention:** When a running agent invokes a fork or spawns a child inside a `Bash` tool call, the parent holds an exclusive lock on its own JSONL log. Using `PROGRAM_LINEAGE_NOTIFY_DIR` (atomic file dropbox drained by the parent under its own lock) solves parent-log recording cleanly without sockets, IPC daemons, or lock races.
