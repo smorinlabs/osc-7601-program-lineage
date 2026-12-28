@@ -23,8 +23,26 @@
 
 set -eu
 
-# Every variable set here is called _LW_* (options and results) or _lw_* (scratch). A name the
-# caller has exported, such as LOG, stays exported, so exec would pass the new value on.
+# A variable that the caller has exported stays exported, so a new value set here would reach the
+# command that exec runs. Every variable set here is therefore called _LW_* (options and results)
+# or _lw_* (scratch). If the caller uses such a name too, _lw_restore holds assignments that give
+# the command the caller's value. This must come before anything else is set.
+_lw_restore=$(
+    [ "${1-}" = "exec" ] || exit 0
+    PATH=${PATH:+${PATH}:}/usr/bin:/bin
+    LC_ALL=C awk 'BEGIN {
+        for (name in ENVIRON) {
+            if (name !~ /^_(LW|lw)_[A-Za-z0-9_]*$/) continue
+            printf "%s=\047", name
+            value = ENVIRON[name]
+            while ((i = index(value, "\047")) > 0) { # quote, backslash, quote, quote
+                printf "%s\047\\\047\047", substr(value, 1, i - 1)
+                value = substr(value, i + 1)
+            }
+            printf "%s\047\n", value
+        }
+    }'
+) || _lw_restore=""
 
 # app:variable for each agent that exports its own session ID (SPEC.md 10.7).
 _LW_KNOWN_AGENTS="claude-code:CLAUDE_CODE_SESSION_ID codex:CODEX_THREAD_ID opencode:OPENCODE_SESSION_ID muse:MUSE_SESSION_ID pi:PI_SESSION_ID antigravity:ANTIGRAVITY_CONVERSATION_ID borg1:BORG1_SESSION_ID"
@@ -36,8 +54,7 @@ _lw_sid=""
 # This script finds its own tools even if they are not on the caller's PATH. The command that
 # exec runs gets the caller's PATH back.
 _LW_CALLER_PATH=${PATH-}
-_LW_TOOL_PATH=${PATH:+${PATH}:}/usr/bin:/bin
-PATH=$_LW_TOOL_PATH
+PATH=${PATH:+${PATH}:}/usr/bin:/bin
 
 b64_encode() {
     # Standard RFC 4648 Base64 on a single line.
@@ -573,12 +590,14 @@ case "$_LW_CMD" in
         # end of the session. An empty trap would make the command ignore Ctrl-C.
         _lw_interrupted=0
         trap '_lw_interrupted=1' INT
-        PATH=$_LW_CALLER_PATH
         set +e
-        "$@"
+        (
+            PATH=$_LW_CALLER_PATH
+            eval "$_lw_restore"
+            exec "$@"
+        )
         _lw_rc=$?
         set -e
-        PATH=$_LW_TOOL_PATH
 
         _lw_end_time=$(date +%s) || _lw_end_time=$_LW_TIME_VAL
         [ "$_lw_end_time" -ge "$_LW_TIME_VAL" ] || _lw_end_time=$_LW_TIME_VAL

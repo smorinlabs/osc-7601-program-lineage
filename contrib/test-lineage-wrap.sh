@@ -338,7 +338,8 @@ _own=""
 for _name in ANCESTORS APP AT CHAIN CHILD_APP CHILD_CWD CHILD_HOST CHILD_ID CHILD_LOG CHILD_MACHINE CMD \
     CWD HOST ID KNOWN_AGENTS LEDGER_PATH LOG MACHINE MAX_ANCESTORS NOTIFY_DIR NO_PARENT \
     OUT_PATH PARENT_APP PARENT_AT PARENT_CWD PARENT_HOST PARENT_ID PARENT_LOG PARENT_MACHINE \
-    PARENT_REL PID_VAL REL TIME_VAL TS_MS; do
+    PARENT_REL PID_VAL REL TIME_VAL TS_MS \
+    _LW_APP _LW_CALLER_PATH _LW_KNOWN_AGENTS _lw_restore _lw_rc _lw_interrupted _lw_unused; do
     _own="${_own} ${_name}=mine"
 done
 # shellcheck disable=SC2086 # split on purpose
@@ -348,6 +349,13 @@ actual=$(env -i PATH="$PATH" HOME="$TMPDIR_TEST" $_own sh "$WRAP" exec --app bor
 expected=$(env -i PATH="$PATH" HOME="$TMPDIR_TEST" $_own PROGRAM_LINEAGE_APP=borg1 PROGRAM_LINEAGE_ID=b1 \
     PROGRAM_LINEAGE_HOST=h1 PROGRAM_LINEAGE_ANCESTORS=codex:x1 env | sort)
 assert_eq "exec_keeps_caller_variables" "$actual" "$expected"
+
+# That includes the names this script uses itself, with any value.
+_tricky=$(printf 'it'"'"'s "two"\nlines \\ $HOME \351\n\n.')
+# shellcheck disable=SC2016 # expanded by the inner shell
+actual=$(_LW_APP="$_tricky" _lw_restore="$_tricky" sh "$WRAP" exec --app borg1 --id b1 --no-parent --out /dev/null \
+    -- sh -c 'printf "%s|%s|%s" "$_LW_APP" "$_lw_restore" "$PROGRAM_LINEAGE_APP"')
+assert_eq "exec_keeps_unusual_values" "$actual" "${_tricky}|${_tricky}|borg1"
 
 # Ctrl-C while the command runs. The command sends SIGINT to the wrapper itself, which is what a
 # terminal does. A shell that was started with SIGINT ignored can never receive it.
