@@ -337,7 +337,10 @@ For example, when Claude Code follows this specification and Codex does not, a s
 
 Two cases stay invisible. A session cannot remove the variable of an agent that is missing from its copy of Section 10.7. And an agent that starts itself without following this specification overwrites its own variable, so the outer session is lost.
 
-One case gives a wrong answer. Everything started inside a Goose session inherits `GOOSE_TERMINAL=1` (Section 10.7). If a program there sets its own `AGENT_SESSION_ID`, the value counts as a Goose session, and the cleanup rule removes it. A new shell that runs `goose term init` is one example. Nothing in the environment shows which program set the variable.
+Two cases give a wrong answer:
+
+- **Different copies of Section 10.7.** A session with an older copy does not remove the variable of an agent that was added later. If that agent started the session, a reader with a newer copy takes the agent's session for the current one, although it is further out.
+- **Goose's general variable name.** Everything started inside a Goose session inherits `GOOSE_TERMINAL=1` (Section 10.7). If a program there sets its own `AGENT_SESSION_ID`, the value counts as a Goose session, and the cleanup rule removes it. A new shell that runs `goose term init` is one example. Nothing in the environment shows which program set the variable.
 
 Two references with the same `id` name the same session, even if their `app` differs. For example, `claude:c1` from an older launcher is `claude-code:c1`.
 
@@ -395,9 +398,9 @@ DeepSeek Harness also sets its variable in terminals that a person opens from a 
 
 Goose sets `GOOSE_TERMINAL=1` for the commands a session runs. Its shell integration (`goose term init`) sets only `AGENT_SESSION_ID`, in a person's own shell, and other programs may use that general name too. When `GOOSE_TERMINAL` is not exactly `1`, `AGENT_SESSION_ID` does not count as listed here: readers **MUST** ignore it, and the cleanup rule (Section 10.4) does not remove it. The cleanup rule never removes `GOOSE_TERMINAL`.
 
-Goose session IDs are a date and a number, such as `20260217_5`, so different machines can use the same one. The optional `machine` field tells such sessions apart in records.
+By default, a Goose session ID is a date and a number, such as `20260217_5`, so different machines can use the same one. The optional `machine` field tells such sessions apart in records.
 
-To add an agent, open a pull request that names the variable and a version that sets it. The list can grow without a new revision of this specification.
+To add an agent, open a pull request that names the variable and a version that sets it. The list can grow without a new revision of this specification. Programs that start sessions should take a new row before programs that only read, because of the first wrong answer in Section 10.5.
 
 `AI_AGENT` is a different thing. It is an [open proposal](https://github.com/agentsmd/agents.md/issues/136) for a variable that names the agent a command runs under, not the session. Programs **MUST NOT** use it as a session ID, and the cleanup rule does not remove it.
 
