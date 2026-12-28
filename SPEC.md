@@ -337,7 +337,7 @@ For example, when Claude Code follows this specification and Codex does not, a s
 
 Two cases stay invisible. A session cannot remove the variable of an agent that is missing from its copy of Section 10.7. And an agent that starts itself without following this specification overwrites its own variable, so the outer session is lost.
 
-One case gives a wrong answer. If a session inside Goose opens a new shell that runs `goose term init`, that shell still has the inherited `GOOSE_TERMINAL=1`, so its `AGENT_SESSION_ID` counts as a Goose session.
+One case gives a wrong answer. Everything started inside a Goose session inherits `GOOSE_TERMINAL=1` (Section 10.7). If a program there sets its own `AGENT_SESSION_ID`, the value counts as a Goose session, and the cleanup rule removes it. A new shell that runs `goose term init` is one example. Nothing in the environment shows which program set the variable.
 
 Two references with the same `id` name the same session, even if their `app` differs. For example, `claude:c1` from an older launcher is `claude-code:c1`.
 
@@ -394,6 +394,8 @@ These agents export their own session ID, whether or not they follow this specif
 DeepSeek Harness also sets its variable in terminals that a person opens from a session's web page. These count as started by that session.
 
 Goose sets `GOOSE_TERMINAL=1` for the commands a session runs. Its shell integration (`goose term init`) sets only `AGENT_SESSION_ID`, in a person's own shell, and other programs may use that general name too. When `GOOSE_TERMINAL` is not exactly `1`, `AGENT_SESSION_ID` does not count as listed here: readers **MUST** ignore it, and the cleanup rule (Section 10.4) does not remove it. The cleanup rule never removes `GOOSE_TERMINAL`.
+
+Goose session IDs are a date and a number, such as `20260217_5`, so different machines can use the same one. The optional `machine` field tells such sessions apart in records.
 
 To add an agent, open a pull request that names the variable and a version that sets it. The list can grow without a new revision of this specification.
 
