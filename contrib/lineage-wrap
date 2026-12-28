@@ -23,13 +23,38 @@
 
 set -eu
 
+# A variable that the caller has exported stays exported, so a new value set here would reach the
+# command that exec runs. Every variable set here is therefore called _LW_* (options and results)
+# or _lw_* (scratch). If the caller uses such a name too, _lw_restore holds assignments that give
+# the command the caller's value. This must come before anything else is set.
+_lw_restore=$(
+    [ "${1-}" = "exec" ] || exit 0
+    PATH=${PATH:+${PATH}:}/usr/bin:/bin
+    LC_ALL=C awk 'BEGIN {
+        for (name in ENVIRON) {
+            if (name !~ /^_(LW|lw)_[A-Za-z0-9_]*$/) continue
+            printf "%s=\047", name
+            value = ENVIRON[name]
+            while ((i = index(value, "\047")) > 0) { # quote, backslash, quote, quote
+                printf "%s\047\\\047\047", substr(value, 1, i - 1)
+                value = substr(value, i + 1)
+            }
+            printf "%s\047\n", value
+        }
+    }'
+) || _lw_restore=""
+
 # app:variable for each agent that exports its own session ID (SPEC.md 10.7).
-KNOWN_AGENTS="claude-code:CLAUDE_CODE_SESSION_ID codex:CODEX_THREAD_ID opencode:OPENCODE_SESSION_ID muse:MUSE_SESSION_ID pi:PI_SESSION_ID antigravity:ANTIGRAVITY_CONVERSATION_ID borg1:BORG1_SESSION_ID"
-MAX_ANCESTORS=4096
+_LW_KNOWN_AGENTS="claude-code:CLAUDE_CODE_SESSION_ID codex:CODEX_THREAD_ID opencode:OPENCODE_SESSION_ID muse:MUSE_SESSION_ID pi:PI_SESSION_ID antigravity:ANTIGRAVITY_CONVERSATION_ID borg1:BORG1_SESSION_ID"
+_LW_MAX_ANCESTORS=4096
 # Spelled out because a range such as a-z also matches accented letters in some locales.
-_lower=abcdefghijklmnopqrstuvwxyz
-_alnum=ABCDEFGHIJKLMNOPQRSTUVWXYZ${_lower}0123456789
-_sid=""
+_lw_lower=abcdefghijklmnopqrstuvwxyz
+_lw_alnum=ABCDEFGHIJKLMNOPQRSTUVWXYZ${_lw_lower}0123456789
+_lw_sid=""
+# This script finds its own tools even if they are not on the caller's PATH. The command that
+# exec runs gets the caller's PATH back.
+_LW_CALLER_PATH=${PATH-}
+PATH=${PATH:+${PATH}:}/usr/bin:/bin
 
 b64_encode() {
     # Standard RFC 4648 Base64 on a single line.
@@ -58,142 +83,168 @@ json_escape() {
 
 has_ctrl() {
     # Returns 0 if string contains ASCII C0 (0x01-0x1F) or DEL (0x7F).
-    _cleaned=$(printf '%s' "$1" | LC_ALL=C tr -d '\001-\037\177')
-    [ "$_cleaned" != "$1" ]
+    _lw_cleaned=$(printf '%s' "$1" | LC_ALL=C tr -d '\001-\037\177')
+    [ "$_lw_cleaned" != "$1" ]
 }
 
 valid_path() {
     # At most 1024 bytes of UTF-8 without control characters (C0, DEL, and C1).
     [ "$(($(printf '%s' "$1" | wc -c)))" -le 1024 ] && ! has_ctrl "$1" || return 1
     [ -n "$(printf '%s' "$1" | LC_ALL=C tr -d '\001-\177')" ] || return 0 # plain ASCII
-    printf '%s' "$1" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || return 1
+    # Some small systems have no iconv. The encoding cannot be checked there.
+    ! command -v iconv >/dev/null || printf '%s' "$1" | iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1 || return 1
     ! printf '%s' "$1" | LC_ALL=C grep -q "$(printf '\302[\200-\237]')"
 }
 
 validate_token_chars() {
-    _val=$1
-    _max=$2
-    [ -n "$_val" ] || return 1
-    [ "${#_val}" -le "$_max" ] || return 1
-    case "$_val" in
-        *[!${_alnum}_.+-]*) return 1 ;;
+    _lw_val=$1
+    _lw_max=$2
+    [ -n "$_lw_val" ] || return 1
+    [ "${#_lw_val}" -le "$_lw_max" ] || return 1
+    case "$_lw_val" in
+        *[!${_lw_alnum}_.+-]*) return 1 ;;
     esac
     return 0
 }
 
 validate_host_chars() {
-    _val=$1
-    [ -n "$_val" ] || return 1
-    [ "${#_val}" -le 253 ] || return 1
-    case "$_val" in
-        *[!${_alnum}._-]*) return 1 ;;
+    _lw_val=$1
+    [ -n "$_lw_val" ] || return 1
+    [ "${#_lw_val}" -le 253 ] || return 1
+    case "$_lw_val" in
+        *[!${_lw_alnum}._-]*) return 1 ;;
     esac
     return 0
 }
 
 validate_rel_chars() {
-    _val=$1
-    [ -n "$_val" ] || return 1
-    [ "${#_val}" -le 32 ] || return 1
-    case "$_val" in
-        [${_lower}]*) ;;
+    _lw_val=$1
+    [ -n "$_lw_val" ] || return 1
+    [ "${#_lw_val}" -le 32 ] || return 1
+    case "$_lw_val" in
+        [${_lw_lower}]*) ;;
         *) return 1 ;;
     esac
-    case "$_val" in
-        *[!${_lower}0123456789_-]*) return 1 ;;
+    case "$_lw_val" in
+        *[!${_lw_lower}0123456789_-]*) return 1 ;;
     esac
     return 0
 }
 
 validate_auth_token() {
-    _tok=$1
-    [ "${#_tok}" -ge 22 ] && [ "${#_tok}" -le 64 ] || return 1
-    case "$_tok" in
-        *[!${_alnum}_-]*) return 1 ;;
+    _lw_tok=$1
+    [ "${#_lw_tok}" -ge 22 ] && [ "${#_lw_tok}" -le 64 ] || return 1
+    case "$_lw_tok" in
+        *[!${_lw_alnum}_-]*) return 1 ;;
     esac
     return 0
 }
 
-emit_osc_body() {
-    _body=$1
-    _pid=$2
-    _time=$3
-    _out=$4
-    _tok=${OSC7602_TOKEN:-}
+valid_number() {
+    # A positive integer of at most $2 digits, without leading zeros.
+    case "$1" in
+        0* | *[!0123456789]*) return 1 ;;
+    esac
+    [ "${#1}" -le "$2" ]
+}
 
-    if [ -n "$_tok" ] && validate_auth_token "$_tok"; then
-        _pre="pid=${_pid}:time=${_time}:${_body}"
+check_option() {
+    # Stops the script when option $1 was given a value $3 that is not a valid $2.
+    [ -n "$3" ] || return 0
+    case "$2" in
+        app) validate_token_chars "$3" 32 ;;
+        token) validate_token_chars "$3" 128 ;;
+        host) validate_host_chars "$3" ;;
+        path) valid_path "$3" ;;
+        rel) validate_rel_chars "$3" ;;
+        # Readers store a pid in 32 bits and milliseconds in 64 bits.
+        pid) valid_number "$3" 10 && [ "$3" -le 4294967295 ] ;;
+        seconds) valid_number "$3" 16 ;;
+        milliseconds) valid_number "$3" 19 ;;
+    esac || { printf 'lineage-wrap: invalid %s\n' "$1" >&2; exit 1; }
+}
+
+emit_osc_body() {
+    _lw_body=$1
+    _lw_pid=$2
+    _lw_time=$3
+    _lw_out=$4
+    _lw_tok=${OSC7602_TOKEN:-}
+
+    if [ -n "$_lw_tok" ] && validate_auth_token "$_lw_tok"; then
+        _lw_pre="pid=${_lw_pid}:time=${_lw_time}:${_lw_body}"
         # Pipe token via stdin so it never appears in process argv.
-        _mac=$(printf '%s:%s' "$_pre" "$_tok" | sha256_hex_stdin) || return 1
-        _seq=$(printf '\033]7602;%s:mac=%s\033\\' "$_pre" "$_mac")
+        _lw_mac=$(printf '%s:%s' "$_lw_pre" "$_lw_tok" | sha256_hex_stdin) || return 1
+        _lw_seq=$(printf '\033]7602;%s:mac=%s\033\\' "$_lw_pre" "$_lw_mac")
     else
-        _seq=$(printf '\033]7601;%s\033\\' "$_body")
+        _lw_seq=$(printf '\033]7601;%s\033\\' "$_lw_body")
     fi
 
-    if [ "${#_seq}" -gt 4096 ]; then
+    if [ "${#_lw_seq}" -gt 4096 ]; then
         printf 'lineage-wrap: OSC sequence exceeds 4096 bytes\n' >&2
         return 1
     fi
 
-    if [ -n "$_out" ]; then
-        printf '%s' "$_seq" >> "$_out"
+    if [ -n "$_lw_out" ]; then
+        printf '%s' "$_lw_seq" >> "$_lw_out"
     else
-        printf '%s' "$_seq"
+        printf '%s' "$_lw_seq"
     fi
 }
 
 build_session_json() {
-    _app=$1; _id=$2; _at=$3; _host=$4; _machine=$5; _cwd=$6; _log=$7
-    _j="{\"app\":\"$(json_escape "$_app")\",\"id\":\"$(json_escape "$_id")\""
-    [ -n "$_at" ]      && _j="${_j},\"at\":\"$(json_escape "$_at")\""
-    [ -n "$_host" ]    && _j="${_j},\"host\":\"$(json_escape "$_host")\""
-    [ -n "$_machine" ] && _j="${_j},\"machine\":\"$(json_escape "$_machine")\""
-    [ -n "$_cwd" ]     && _j="${_j},\"cwd\":\"$(json_escape "$_cwd")\""
-    [ -n "$_log" ]     && _j="${_j},\"log\":\"$(json_escape "$_log")\""
-    printf '%s}' "$_j"
+    _lw_app=$1; _lw_id=$2; _lw_at=$3; _lw_host=$4; _lw_machine=$5; _lw_cwd=$6; _lw_log=$7
+    _lw_j="{\"app\":\"$(json_escape "$_lw_app")\",\"id\":\"$(json_escape "$_lw_id")\""
+    [ -n "$_lw_at" ]      && _lw_j="${_lw_j},\"at\":\"$(json_escape "$_lw_at")\""
+    [ -n "$_lw_host" ]    && _lw_j="${_lw_j},\"host\":\"$(json_escape "$_lw_host")\""
+    [ -n "$_lw_machine" ] && _lw_j="${_lw_j},\"machine\":\"$(json_escape "$_lw_machine")\""
+    [ -n "$_lw_cwd" ]     && _lw_j="${_lw_j},\"cwd\":\"$(json_escape "$_lw_cwd")\""
+    [ -n "$_lw_log" ]     && _lw_j="${_lw_j},\"log\":\"$(json_escape "$_lw_log")\""
+    printf '%s}' "$_lw_j"
 }
 
 write_edge_record() {
     # Fails only when the edge could be stored in neither place.
-    _json=$1
-    _notify_dir=$2
-    _ledger_path=$3
-    _pid=$4
-    _ts_ms=$5
+    _lw_json=$1
+    _lw_notify_dir=$2
+    _lw_ledger_path=$3
+    _lw_pid=$4
+    _lw_ts_ms=$5
 
-    _stored=0
-    if [ -n "$_notify_dir" ] && [ -d "$_notify_dir" ]; then
-        _stem="${_ts_ms}-${_pid}-$$"
-        _tmp="${_notify_dir}/.tmp-${_stem}"
-        _dst="${_notify_dir}/${_stem}.json"
-        if { (umask 077 && printf '%s\n' "$_json" > "$_tmp") && mv "$_tmp" "$_dst"; } 2>/dev/null; then
-            _stored=1
+    _lw_stored=0
+    if [ -n "$_lw_notify_dir" ] && [ -d "$_lw_notify_dir" ]; then
+        # Process IDs repeat across containers, so the name also holds the new session's ID.
+        _lw_stem="${_lw_ts_ms}-${_lw_pid}-$$-${_LW_ID}"
+        _lw_tmp="${_lw_notify_dir}/.tmp-${_lw_stem}"
+        _lw_dst="${_lw_notify_dir}/${_lw_stem}.json"
+        if { (umask 077 && printf '%s\n' "$_lw_json" > "$_lw_tmp") && mv "$_lw_tmp" "$_lw_dst"; } 2>/dev/null; then
+            _lw_stored=1
         else
-            rm -f "$_tmp" 2>/dev/null || :
+            rm -f "$_lw_tmp" 2>/dev/null || :
         fi
     fi
 
-    if [ -n "$_ledger_path" ]; then
-        _ldir=$(dirname "$_ledger_path")
-        if { (umask 077 && mkdir -p "$_ldir" && printf '%s\n' "$_json" >> "$_ledger_path"); } 2>/dev/null; then
-            _stored=1
+    if [ -n "$_lw_ledger_path" ]; then
+        _lw_ldir=$(dirname "$_lw_ledger_path")
+        if { (umask 077 && mkdir -p "$_lw_ldir" && printf '%s\n' "$_lw_json" >> "$_lw_ledger_path"); } 2>/dev/null; then
+            _lw_stored=1
         fi
     fi
 
-    [ "$_stored" -eq 1 ]
+    [ "$_lw_stored" -eq 1 ]
 }
 
 scrub_lineage_env() {
     # Unset every PROGRAM_LINEAGE_* variable, every other agent's session variable, and
     # OSC7602_TOKEN in the current shell.
     # Values can span lines, so only text of the form PROGRAM_LINEAGE_<NAME>= counts.
-    _vars=$(env | LC_ALL=C sed -n 's/^\(PROGRAM_LINEAGE_[A-Za-z0-9_]*\)=.*/\1/p') || _vars=""
-    for _v in $_vars; do
-        unset "$_v"
+    _lw_vars=$(env | LC_ALL=C sed -n 's/^\(PROGRAM_LINEAGE_[A-Za-z0-9_]*\)=.*/\1/p') || _lw_vars=""
+    for _lw_v in $_lw_vars; do
+        unset "$_lw_v"
     done
-    for _agent in $KNOWN_AGENTS; do
-        eval "_sid=\${${_agent#*:}:-}"
-        [ "$_sid" = "$ID" ] || unset "${_agent#*:}"
+    for _lw_agent in $_LW_KNOWN_AGENTS; do
+        eval "_lw_sid=\${${_lw_agent#*:}:-}"
+        [ "$_lw_sid" = "$_LW_ID" ] || unset "${_lw_agent#*:}"
     done
     unset OSC7602_TOKEN 2>/dev/null || true
 }
@@ -203,91 +254,120 @@ if [ $# -lt 1 ]; then
     exit 2
 fi
 
-CMD=$1
+_LW_CMD=$1
 shift
 
-APP="" ; ID="" ; HOST="" ; MACHINE="" ; CWD="" ; LOG="" ; AT=""
-PARENT_APP="" ; PARENT_ID="" ; PARENT_REL="" ; PARENT_AT=""
-PARENT_HOST="" ; PARENT_MACHINE="" ; PARENT_CWD="" ; PARENT_LOG=""
-CHILD_APP="" ; CHILD_ID="" ; CHILD_HOST="" ; CHILD_MACHINE="" ; CHILD_CWD="" ; CHILD_LOG=""
-REL="" ; NO_PARENT=0 ; ANCESTORS=""
-NOTIFY_DIR=""
-LEDGER_PATH=""
-PID_VAL="$$"
-TIME_VAL=""
-TS_MS=""
-OUT_PATH=""
+_LW_APP="" ; _LW_ID="" ; _LW_HOST="" ; _LW_MACHINE="" ; _LW_CWD="" ; _LW_LOG="" ; _LW_AT=""
+_LW_PARENT_APP="" ; _LW_PARENT_ID="" ; _LW_PARENT_REL="" ; _LW_PARENT_AT=""
+_LW_PARENT_HOST="" ; _LW_PARENT_MACHINE="" ; _LW_PARENT_CWD="" ; _LW_PARENT_LOG=""
+_LW_CHILD_APP="" ; _LW_CHILD_ID="" ; _LW_CHILD_HOST="" ; _LW_CHILD_MACHINE="" ; _LW_CHILD_CWD="" ; _LW_CHILD_LOG=""
+_LW_REL="" ; _LW_NO_PARENT=0 ; _LW_ANCESTORS=""
+_LW_NOTIFY_DIR=""
+_LW_LEDGER_PATH=""
+_LW_PID_VAL=""
+_LW_TIME_VAL=""
+_LW_TS_MS=""
+_LW_OUT_PATH=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --app) APP=$2; shift 2 ;;
-        --id) ID=$2; shift 2 ;;
-        --host) HOST=$2; shift 2 ;;
-        --machine) MACHINE=$2; shift 2 ;;
-        --cwd) CWD=$2; shift 2 ;;
-        --log) LOG=$2; shift 2 ;;
-        --at) AT=$2; shift 2 ;;
-        --rel) REL=$2; shift 2 ;;
-        --parent-app) PARENT_APP=$2; shift 2 ;;
-        --parent-id) PARENT_ID=$2; shift 2 ;;
-        --parent-rel) PARENT_REL=$2; shift 2 ;;
-        --parent-at) PARENT_AT=$2; shift 2 ;;
-        --parent-host) PARENT_HOST=$2; shift 2 ;;
-        --parent-machine) PARENT_MACHINE=$2; shift 2 ;;
-        --parent-cwd) PARENT_CWD=$2; shift 2 ;;
-        --parent-log) PARENT_LOG=$2; shift 2 ;;
-        --child-app) CHILD_APP=$2; shift 2 ;;
-        --child-id) CHILD_ID=$2; shift 2 ;;
-        --child-host) CHILD_HOST=$2; shift 2 ;;
-        --child-machine) CHILD_MACHINE=$2; shift 2 ;;
-        --child-cwd) CHILD_CWD=$2; shift 2 ;;
-        --child-log) CHILD_LOG=$2; shift 2 ;;
-        --notify-dir) NOTIFY_DIR=$2; shift 2 ;;
-        --ledger) LEDGER_PATH=$2; shift 2 ;;
-        --no-parent) NO_PARENT=1; shift 1 ;;
-        --pid) PID_VAL=$2; shift 2 ;;
-        --time) TIME_VAL=$2; shift 2 ;;
-        --ts-ms) TS_MS=$2; shift 2 ;;
-        --out) OUT_PATH=$2; shift 2 ;;
+        --app) _LW_APP=$2; shift 2 ;;
+        --id) _LW_ID=$2; shift 2 ;;
+        --host) _LW_HOST=$2; shift 2 ;;
+        --machine) _LW_MACHINE=$2; shift 2 ;;
+        --cwd) _LW_CWD=$2; shift 2 ;;
+        --log) _LW_LOG=$2; shift 2 ;;
+        --at) _LW_AT=$2; shift 2 ;;
+        --rel) _LW_REL=$2; shift 2 ;;
+        --parent-app) _LW_PARENT_APP=$2; shift 2 ;;
+        --parent-id) _LW_PARENT_ID=$2; shift 2 ;;
+        --parent-rel) _LW_PARENT_REL=$2; shift 2 ;;
+        --parent-at) _LW_PARENT_AT=$2; shift 2 ;;
+        --parent-host) _LW_PARENT_HOST=$2; shift 2 ;;
+        --parent-machine) _LW_PARENT_MACHINE=$2; shift 2 ;;
+        --parent-cwd) _LW_PARENT_CWD=$2; shift 2 ;;
+        --parent-log) _LW_PARENT_LOG=$2; shift 2 ;;
+        --child-app) _LW_CHILD_APP=$2; shift 2 ;;
+        --child-id) _LW_CHILD_ID=$2; shift 2 ;;
+        --child-host) _LW_CHILD_HOST=$2; shift 2 ;;
+        --child-machine) _LW_CHILD_MACHINE=$2; shift 2 ;;
+        --child-cwd) _LW_CHILD_CWD=$2; shift 2 ;;
+        --child-log) _LW_CHILD_LOG=$2; shift 2 ;;
+        --notify-dir) _LW_NOTIFY_DIR=$2; shift 2 ;;
+        --ledger) _LW_LEDGER_PATH=$2; shift 2 ;;
+        --no-parent) _LW_NO_PARENT=1; shift 1 ;;
+        --pid) _LW_PID_VAL=$2; shift 2 ;;
+        --time) _LW_TIME_VAL=$2; shift 2 ;;
+        --ts-ms) _LW_TS_MS=$2; shift 2 ;;
+        --out) _LW_OUT_PATH=$2; shift 2 ;;
         --) shift; break ;;
         *) printf 'lineage-wrap: unknown option: %s\n' "$1" >&2; exit 2 ;;
     esac
 done
 
-[ -n "$TIME_VAL" ] || TIME_VAL=$(date +%s)
-[ -n "$TS_MS" ] || TS_MS="${TIME_VAL}000"
-if [ -z "$LEDGER_PATH" ]; then
-    # Without either variable there is no default ledger, and LEDGER_PATH stays empty.
-    _xdg=${XDG_STATE_HOME:-${HOME:+${HOME}/.local/state}}
-    LEDGER_PATH=${_xdg:+${_xdg}/program-lineage/edges.jsonl}
+check_option --app app "$_LW_APP"
+check_option --id token "$_LW_ID"
+check_option --host host "$_LW_HOST"
+check_option --machine token "$_LW_MACHINE"
+check_option --cwd path "$_LW_CWD"
+check_option --log path "$_LW_LOG"
+check_option --at token "$_LW_AT"
+check_option --rel rel "$_LW_REL"
+if [ "$_LW_CMD" != "exec" ] || [ "$_LW_NO_PARENT" -eq 0 ]; then # exec --no-parent ignores these
+    check_option --parent-app app "$_LW_PARENT_APP"
+    check_option --parent-id token "$_LW_PARENT_ID"
+    check_option --parent-rel rel "$_LW_PARENT_REL"
+    check_option --parent-at token "$_LW_PARENT_AT"
+    check_option --parent-host host "$_LW_PARENT_HOST"
+    check_option --parent-machine token "$_LW_PARENT_MACHINE"
+    check_option --parent-cwd path "$_LW_PARENT_CWD"
+    check_option --parent-log path "$_LW_PARENT_LOG"
+fi
+check_option --child-app app "$_LW_CHILD_APP"
+check_option --child-id token "$_LW_CHILD_ID"
+check_option --child-host host "$_LW_CHILD_HOST"
+check_option --child-machine token "$_LW_CHILD_MACHINE"
+check_option --child-cwd path "$_LW_CHILD_CWD"
+check_option --child-log path "$_LW_CHILD_LOG"
+check_option --pid pid "$_LW_PID_VAL"
+check_option --time seconds "$_LW_TIME_VAL"
+check_option --ts-ms milliseconds "$_LW_TS_MS"
+
+[ -n "$_LW_PID_VAL" ] || _LW_PID_VAL=$$
+[ -n "$_LW_TIME_VAL" ] || _LW_TIME_VAL=$(date +%s)
+[ -n "$_LW_TS_MS" ] || _LW_TS_MS="${_LW_TIME_VAL}000"
+if [ -z "$_LW_LEDGER_PATH" ]; then
+    # Without either variable there is no default ledger, and _LW_LEDGER_PATH stays empty.
+    _lw_xdg=${XDG_STATE_HOME:-${HOME:+${HOME}/.local/state}}
+    _LW_LEDGER_PATH=${_lw_xdg:+${_lw_xdg}/program-lineage/edges.jsonl}
 fi
 
 valid_ancestors() {
     # Entries are separated by "," or, when their order is unknown, by "|".
-    [ -n "$1" ] && [ "${#1}" -le "$MAX_ANCESTORS" ] || return 1
+    [ -n "$1" ] && [ "${#1}" -le "$_LW_MAX_ANCESTORS" ] || return 1
     case "$1" in
-        *[!${_alnum}_.+:,\|-]*) return 1 ;;
+        *[!${_lw_alnum}_.+:,\|-]*) return 1 ;;
     esac
     case ",$(printf '%s' "$1" | tr '|' ',')," in
         *,,*) return 1 ;;
     esac
-    _old_ifs=$IFS
+    _lw_old_ifs=$IFS
     IFS=',|'
     # shellcheck disable=SC2086 # split on purpose; the characters checked above cannot glob
     set -- $1
-    IFS=$_old_ifs
-    for _entry in "$@"; do
-        case "$_entry" in
+    IFS=$_lw_old_ifs
+    for _lw_entry in "$@"; do
+        case "$_lw_entry" in
             *:*) ;;
             *) return 1 ;;
         esac
-        validate_token_chars "${_entry%%:*}" 32 && validate_token_chars "${_entry#*:}" 128 || return 1
+        validate_token_chars "${_lw_entry%%:*}" 32 && validate_token_chars "${_lw_entry#*:}" 128 || return 1
     done
 }
 
 drop_own_session() {
     # Prints chain $1 without this session, so it is never its own ancestor.
-    printf '%s\n' "$1" | awk -v own="$ID" '{
+    printf '%s\n' "$1" | awk -v own="$_LW_ID" '{
         n = split($0, entries, ",")
         for (i = 1; i <= n; i++) {
             kept = ""
@@ -304,186 +384,173 @@ drop_own_session() {
 }
 
 find_declared_id() {
-    # Sets _declared_id to the session named by PROGRAM_LINEAGE_APP and PROGRAM_LINEAGE_ID.
-    _declared_id=""
+    # Sets _lw_declared_id to the session named by PROGRAM_LINEAGE_APP and PROGRAM_LINEAGE_ID.
+    _lw_declared_id=""
     if validate_token_chars "${PROGRAM_LINEAGE_APP:-}" 32 && validate_token_chars "${PROGRAM_LINEAGE_ID:-}" 128; then
-        _declared_id=$PROGRAM_LINEAGE_ID
+        _lw_declared_id=$PROGRAM_LINEAGE_ID
     fi
 }
 
 find_inherited_sessions() {
-    # Sets _current to the current session (SPEC.md 10.5), and CHAIN to the sessions above
-    # it followed by _current, outermost first. This session itself is left out of both.
+    # Sets _lw_current to the current session (SPEC.md 10.5), and _LW_CHAIN to the sessions above
+    # it followed by _lw_current, outermost first. This session itself is left out of both.
     find_declared_id
-    _above=""
-    _current=""
-    if [ -n "$_declared_id" ]; then
-        ! valid_ancestors "${PROGRAM_LINEAGE_ANCESTORS:-}" || _above=$(drop_own_session "$PROGRAM_LINEAGE_ANCESTORS")
-        [ "$_declared_id" = "$ID" ] || _current="${PROGRAM_LINEAGE_APP}:${_declared_id}"
+    _lw_above=""
+    _lw_current=""
+    if [ -n "$_lw_declared_id" ]; then
+        ! valid_ancestors "${PROGRAM_LINEAGE_ANCESTORS:-}" || _lw_above=$(drop_own_session "$PROGRAM_LINEAGE_ANCESTORS")
+        [ "$_lw_declared_id" = "$_LW_ID" ] || _lw_current="${PROGRAM_LINEAGE_APP}:${_lw_declared_id}"
     fi
-    _inner=""
-    for _agent in $KNOWN_AGENTS; do
-        eval "_sid=\${${_agent#*:}:-}"
-        validate_token_chars "$_sid" 128 && [ "$_sid" != "$_declared_id" ] && [ "$_sid" != "$ID" ] || continue
-        case "${_inner}|" in
-            *":${_sid}|"*) continue ;; # the same session under another variable
+    _lw_inner=""
+    for _lw_agent in $_LW_KNOWN_AGENTS; do
+        eval "_lw_sid=\${${_lw_agent#*:}:-}"
+        validate_token_chars "$_lw_sid" 128 && [ "$_lw_sid" != "$_lw_declared_id" ] && [ "$_lw_sid" != "$_LW_ID" ] || continue
+        case "${_lw_inner}|" in
+            *":${_lw_sid}|"*) continue ;; # the same session under another variable
         esac
-        _inner="${_inner:+${_inner}|}${_agent%%:*}:${_sid}"
+        _lw_inner="${_lw_inner:+${_lw_inner}|}${_lw_agent%%:*}:${_lw_sid}"
     done
-    if [ -n "$_inner" ]; then
-        _above="${_above}${_above:+${_current:+,}}${_current}"
-        _current=$_inner
+    if [ -n "$_lw_inner" ]; then
+        _lw_above="${_lw_above}${_lw_above:+${_lw_current:+,}}${_lw_current}"
+        _lw_current=$_lw_inner
     fi
-    CHAIN="${_above}${_above:+${_current:+,}}${_current}"
+    _LW_CHAIN="${_lw_above}${_lw_above:+${_lw_current:+,}}${_lw_current}"
 }
 
 choose_notify_dir() {
     # The inherited dropbox belongs to the declared session or, if there is none, to an
     # explicit parent ($1 = 1). Any other parent would never see the edge (SPEC.md 11).
-    [ -z "$NOTIFY_DIR" ] || return 0 # --notify-dir was given
-    if [ -n "$_declared_id" ]; then
-        [ "$PARENT_ID" = "$_declared_id" ] || return 0
+    [ -z "$_LW_NOTIFY_DIR" ] || return 0 # --notify-dir was given
+    if [ -n "$_lw_declared_id" ]; then
+        [ "$_LW_PARENT_ID" = "$_lw_declared_id" ] || return 0
     elif [ "$1" -eq 0 ]; then
         return 0
     fi
-    NOTIFY_DIR=${PROGRAM_LINEAGE_NOTIFY_DIR:-}
+    _LW_NOTIFY_DIR=${PROGRAM_LINEAGE_NOTIFY_DIR:-}
 }
 
 take_parent_locators() {
     # Reads the parent's optional fields from the variables starting with $1. Inherited
     # values that break the grammar count as unset.
-    eval "PARENT_AT=\${$1AT:-} PARENT_HOST=\${$1HOST:-} PARENT_MACHINE=\${$1MACHINE:-} PARENT_CWD=\${$1CWD:-} PARENT_LOG=\${$1LOG:-}"
-    validate_token_chars "$PARENT_AT" 128 || PARENT_AT=""
-    validate_host_chars "$PARENT_HOST" || PARENT_HOST=""
-    validate_token_chars "$PARENT_MACHINE" 128 || PARENT_MACHINE=""
-    valid_path "$PARENT_CWD" || PARENT_CWD=""
-    valid_path "$PARENT_LOG" || PARENT_LOG=""
+    eval "_LW_PARENT_AT=\${$1AT:-} _LW_PARENT_HOST=\${$1HOST:-} _LW_PARENT_MACHINE=\${$1MACHINE:-} _LW_PARENT_CWD=\${$1CWD:-} _LW_PARENT_LOG=\${$1LOG:-}"
+    validate_token_chars "$_LW_PARENT_AT" 128 || _LW_PARENT_AT=""
+    validate_host_chars "$_LW_PARENT_HOST" || _LW_PARENT_HOST=""
+    validate_token_chars "$_LW_PARENT_MACHINE" 128 || _LW_PARENT_MACHINE=""
+    valid_path "$_LW_PARENT_CWD" || _LW_PARENT_CWD=""
+    valid_path "$_LW_PARENT_LOG" || _LW_PARENT_LOG=""
 }
 
 resolve_lineage_from_env() {
-    # Sets PARENT_* and ANCESTORS (SPEC.md 10.4 and 10.6).
+    # Sets _LW_PARENT_* and _LW_ANCESTORS (SPEC.md 10.4 and 10.6).
     find_inherited_sessions
-    _explicit=1
-    if [ "$NO_PARENT" -eq 1 ] || [ -z "${PARENT_APP}${PARENT_ID}" ] ||
-        { [ -n "$PARENT_APP" ] && [ "$PARENT_ID" = "$ID" ]; }; then
+    _lw_explicit=1
+    if [ "$_LW_NO_PARENT" -eq 1 ] || [ -z "${_LW_PARENT_APP}${_LW_PARENT_ID}" ] ||
+        { [ -n "$_LW_PARENT_APP" ] && [ "$_LW_PARENT_ID" = "$_LW_ID" ]; }; then
         # No parent flags to use. An explicit parent that names this session is ignored.
-        PARENT_APP="" ; PARENT_ID="" ; PARENT_REL="" ; PARENT_AT="" ; PARENT_HOST=""
-        PARENT_MACHINE="" ; PARENT_CWD="" ; PARENT_LOG=""
+        _LW_PARENT_APP="" ; _LW_PARENT_ID="" ; _LW_PARENT_REL="" ; _LW_PARENT_AT="" ; _LW_PARENT_HOST=""
+        _LW_PARENT_MACHINE="" ; _LW_PARENT_CWD="" ; _LW_PARENT_LOG=""
     fi
-    if [ -n "${PARENT_APP}${PARENT_ID}" ]; then # build_set_body rejects one without the other
-        [ -n "$PARENT_REL" ] || PARENT_REL="${REL:-spawn}"
-    elif [ "$NO_PARENT" -eq 1 ] || [ "${PROGRAM_LINEAGE_PARENT:-}" = "none" ]; then
+    if [ -n "${_LW_PARENT_APP}${_LW_PARENT_ID}" ]; then # build_set_body rejects one without the other
+        [ -n "$_LW_PARENT_REL" ] || _LW_PARENT_REL="${_LW_REL:-spawn}"
+    elif [ "$_LW_NO_PARENT" -eq 1 ] || [ "${PROGRAM_LINEAGE_PARENT:-}" = "none" ]; then
         return 0
     elif validate_token_chars "${PROGRAM_LINEAGE_PARENT_APP:-}" 32 && validate_token_chars "${PROGRAM_LINEAGE_PARENT_ID:-}" 128 &&
-        [ "$PROGRAM_LINEAGE_PARENT_ID" != "$ID" ]; then
-        PARENT_APP=$PROGRAM_LINEAGE_PARENT_APP
-        PARENT_ID=$PROGRAM_LINEAGE_PARENT_ID
-        PARENT_REL=${PROGRAM_LINEAGE_PARENT_REL:-spawn}
-        validate_rel_chars "$PARENT_REL" || PARENT_REL=spawn
+        [ "$PROGRAM_LINEAGE_PARENT_ID" != "$_LW_ID" ]; then
+        _LW_PARENT_APP=$PROGRAM_LINEAGE_PARENT_APP
+        _LW_PARENT_ID=$PROGRAM_LINEAGE_PARENT_ID
+        _LW_PARENT_REL=${PROGRAM_LINEAGE_PARENT_REL:-spawn}
+        validate_rel_chars "$_LW_PARENT_REL" || _LW_PARENT_REL=spawn
         take_parent_locators PROGRAM_LINEAGE_PARENT_
     else
-        _explicit=0
-        ANCESTORS=$CHAIN
-        case "$_current" in
+        _lw_explicit=0
+        _LW_ANCESTORS=$_LW_CHAIN
+        case "$_lw_current" in
             '' | *'|'*) ;; # no session, or several in an unknown order: never guess
             *)
-                PARENT_APP=${_current%%:*}
-                PARENT_ID=${_current#*:}
-                PARENT_REL="spawn"
-                if [ "$PARENT_ID" = "$_declared_id" ]; then
+                _LW_PARENT_APP=${_lw_current%%:*}
+                _LW_PARENT_ID=${_lw_current#*:}
+                _LW_PARENT_REL="spawn"
+                if [ "$_LW_PARENT_ID" = "$_lw_declared_id" ]; then
                     take_parent_locators PROGRAM_LINEAGE_
                 fi
                 ;;
         esac
     fi
-    if [ -n "$PARENT_APP" ]; then
+    if [ -n "$_LW_PARENT_APP" ]; then
         # An explicit parent elsewhere has a different chain, which is not known here.
-        ANCESTORS="${PARENT_APP}:${PARENT_ID}"
-        [ "${_current#*:}" != "$PARENT_ID" ] || ANCESTORS=$CHAIN
+        _LW_ANCESTORS="${_LW_PARENT_APP}:${_LW_PARENT_ID}"
+        [ "${_lw_current#*:}" != "$_LW_PARENT_ID" ] || _LW_ANCESTORS=$_LW_CHAIN
     fi
-    choose_notify_dir "$_explicit"
-    while [ "${#ANCESTORS}" -gt "$MAX_ANCESTORS" ]; do
-        case "$ANCESTORS" in
-            *,*) ANCESTORS=${ANCESTORS#*,} ;;
-            *) ANCESTORS="" ;; # only an invalid --parent-id is this long; rejected later
+    choose_notify_dir "$_lw_explicit"
+    while [ "${#_LW_ANCESTORS}" -gt "$_LW_MAX_ANCESTORS" ]; do
+        case "$_LW_ANCESTORS" in
+            *,*) _LW_ANCESTORS=${_LW_ANCESTORS#*,} ;;
+            *) _LW_ANCESTORS="" ;; # cannot happen with valid IDs; never loop forever
         esac
     done
 }
 
 build_set_body() {
-    validate_token_chars "$APP" 32 || { printf 'lineage-wrap: invalid --app\n' >&2; exit 1; }
-    validate_token_chars "$ID" 128 || { printf 'lineage-wrap: invalid --id\n' >&2; exit 1; }
-    _b="op=set:app=${APP}:id=${ID}"
-    if [ -n "$HOST" ]; then
-        validate_host_chars "$HOST" || { printf 'lineage-wrap: invalid --host\n' >&2; exit 1; }
-        _b="${_b}:host=${HOST}"
+    validate_token_chars "$_LW_APP" 32 || { printf 'lineage-wrap: invalid --app\n' >&2; exit 1; }
+    validate_token_chars "$_LW_ID" 128 || { printf 'lineage-wrap: invalid --id\n' >&2; exit 1; }
+    _lw_b="op=set:app=${_LW_APP}:id=${_LW_ID}"
+    [ -n "$_LW_HOST" ] && _lw_b="${_lw_b}:host=${_LW_HOST}"
+    [ -n "$_LW_MACHINE" ] && _lw_b="${_lw_b}:machine=${_LW_MACHINE}"
+    [ -n "$_LW_CWD" ] && _lw_b="${_lw_b}:cwd=$(b64_encode "$_LW_CWD")"
+    [ -n "$_LW_LOG" ] && _lw_b="${_lw_b}:log=$(b64_encode "$_LW_LOG")"
+    if [ -n "$_LW_PARENT_APP" ] || [ -n "$_LW_PARENT_ID" ]; then
+        _lw_prel=${_LW_PARENT_REL:-${_LW_REL:-spawn}}
+        validate_token_chars "$_LW_PARENT_APP" 32 || { printf 'lineage-wrap: invalid --parent-app\n' >&2; exit 1; }
+        validate_token_chars "$_LW_PARENT_ID" 128 || { printf 'lineage-wrap: invalid --parent-id\n' >&2; exit 1; }
+        _lw_b="${_lw_b}:parent_app=${_LW_PARENT_APP}:parent_id=${_LW_PARENT_ID}:rel=${_lw_prel}"
+        [ -n "$_LW_PARENT_AT" ] && _lw_b="${_lw_b}:parent_at=${_LW_PARENT_AT}"
+        [ -n "$_LW_PARENT_HOST" ] && _lw_b="${_lw_b}:parent_host=${_LW_PARENT_HOST}"
+        [ -n "$_LW_PARENT_MACHINE" ] && _lw_b="${_lw_b}:parent_machine=${_LW_PARENT_MACHINE}"
+        [ -n "$_LW_PARENT_CWD" ] && _lw_b="${_lw_b}:parent_cwd=$(b64_encode "$_LW_PARENT_CWD")"
+        [ -n "$_LW_PARENT_LOG" ] && _lw_b="${_lw_b}:parent_log=$(b64_encode "$_LW_PARENT_LOG")"
     fi
-    if [ -n "$MACHINE" ]; then
-        validate_token_chars "$MACHINE" 128 || { printf 'lineage-wrap: invalid --machine\n' >&2; exit 1; }
-        _b="${_b}:machine=${MACHINE}"
-    fi
-    if [ -n "$CWD" ]; then
-        valid_path "$CWD" || { printf 'lineage-wrap: invalid --cwd\n' >&2; exit 1; }
-        _b="${_b}:cwd=$(b64_encode "$CWD")"
-    fi
-    if [ -n "$LOG" ]; then
-        valid_path "$LOG" || { printf 'lineage-wrap: invalid --log\n' >&2; exit 1; }
-        _b="${_b}:log=$(b64_encode "$LOG")"
-    fi
-    if [ -n "$PARENT_APP" ] || [ -n "$PARENT_ID" ]; then
-        _prel=${PARENT_REL:-${REL:-spawn}}
-        validate_token_chars "$PARENT_APP" 32 || { printf 'lineage-wrap: invalid --parent-app\n' >&2; exit 1; }
-        validate_token_chars "$PARENT_ID" 128 || { printf 'lineage-wrap: invalid --parent-id\n' >&2; exit 1; }
-        validate_rel_chars "$_prel" || { printf 'lineage-wrap: invalid --parent-rel\n' >&2; exit 1; }
-        _b="${_b}:parent_app=${PARENT_APP}:parent_id=${PARENT_ID}:rel=${_prel}"
-        [ -n "$PARENT_AT" ] && _b="${_b}:parent_at=${PARENT_AT}"
-        [ -n "$PARENT_HOST" ] && _b="${_b}:parent_host=${PARENT_HOST}"
-        [ -n "$PARENT_MACHINE" ] && _b="${_b}:parent_machine=${PARENT_MACHINE}"
-        [ -n "$PARENT_CWD" ] && _b="${_b}:parent_cwd=$(b64_encode "$PARENT_CWD")"
-        [ -n "$PARENT_LOG" ] && _b="${_b}:parent_log=$(b64_encode "$PARENT_LOG")"
-    fi
-    printf '%s' "$_b"
+    printf '%s' "$_lw_b"
 }
 
-case "$CMD" in
+case "$_LW_CMD" in
     emit-set)
-        _body=$(build_set_body)
-        emit_osc_body "$_body" "$PID_VAL" "$TIME_VAL" "$OUT_PATH"
+        _lw_body=$(build_set_body)
+        emit_osc_body "$_lw_body" "$_LW_PID_VAL" "$_LW_TIME_VAL" "$_LW_OUT_PATH"
         ;;
     emit-spawn)
-        validate_token_chars "$APP" 32 || exit 1
-        validate_token_chars "$ID" 128 || exit 1
-        validate_token_chars "$CHILD_APP" 32 || exit 1
-        validate_rel_chars "$REL" || exit 1
-        _b="op=spawn:app=${APP}:id=${ID}:child_app=${CHILD_APP}"
-        [ -n "$CHILD_ID" ] && _b="${_b}:child_id=${CHILD_ID}"
-        _b="${_b}:rel=${REL}"
-        [ -n "$AT" ] && _b="${_b}:at=${AT}"
-        [ -n "$CHILD_HOST" ] && _b="${_b}:child_host=${CHILD_HOST}"
-        [ -n "$CHILD_MACHINE" ] && _b="${_b}:child_machine=${CHILD_MACHINE}"
-        [ -n "$CHILD_CWD" ] && _b="${_b}:child_cwd=$(b64_encode "$CHILD_CWD")"
-        [ -n "$CHILD_LOG" ] && _b="${_b}:child_log=$(b64_encode "$CHILD_LOG")"
-        emit_osc_body "$_b" "$PID_VAL" "$TIME_VAL" "$OUT_PATH"
+        validate_token_chars "$_LW_APP" 32 || exit 1
+        validate_token_chars "$_LW_ID" 128 || exit 1
+        validate_token_chars "$_LW_CHILD_APP" 32 || exit 1
+        validate_rel_chars "$_LW_REL" || exit 1
+        _lw_b="op=spawn:app=${_LW_APP}:id=${_LW_ID}:child_app=${_LW_CHILD_APP}"
+        [ -n "$_LW_CHILD_ID" ] && _lw_b="${_lw_b}:child_id=${_LW_CHILD_ID}"
+        _lw_b="${_lw_b}:rel=${_LW_REL}"
+        [ -n "$_LW_AT" ] && _lw_b="${_lw_b}:at=${_LW_AT}"
+        [ -n "$_LW_CHILD_HOST" ] && _lw_b="${_lw_b}:child_host=${_LW_CHILD_HOST}"
+        [ -n "$_LW_CHILD_MACHINE" ] && _lw_b="${_lw_b}:child_machine=${_LW_CHILD_MACHINE}"
+        [ -n "$_LW_CHILD_CWD" ] && _lw_b="${_lw_b}:child_cwd=$(b64_encode "$_LW_CHILD_CWD")"
+        [ -n "$_LW_CHILD_LOG" ] && _lw_b="${_lw_b}:child_log=$(b64_encode "$_LW_CHILD_LOG")"
+        emit_osc_body "$_lw_b" "$_LW_PID_VAL" "$_LW_TIME_VAL" "$_LW_OUT_PATH"
         ;;
     emit-clear)
-        _b="op=clear"
-        [ -n "$APP" ] && _b="${_b}:app=${APP}"
-        [ -n "$ID" ] && _b="${_b}:id=${ID}"
-        emit_osc_body "$_b" "$PID_VAL" "$TIME_VAL" "$OUT_PATH"
+        _lw_b="op=clear"
+        [ -n "$_LW_APP" ] && _lw_b="${_lw_b}:app=${_LW_APP}"
+        [ -n "$_LW_ID" ] && _lw_b="${_lw_b}:id=${_LW_ID}"
+        emit_osc_body "$_lw_b" "$_LW_PID_VAL" "$_LW_TIME_VAL" "$_LW_OUT_PATH"
         ;;
     record-edge)
-        _prel=${PARENT_REL:-${REL:-spawn}}
-        validate_token_chars "$APP" 32 || exit 1
-        validate_token_chars "$ID" 128 || exit 1
-        validate_token_chars "$PARENT_APP" 32 || exit 1
-        validate_token_chars "$PARENT_ID" 128 || exit 1
-        validate_rel_chars "$_prel" || exit 1
-        _pjson=$(build_session_json "$PARENT_APP" "$PARENT_ID" "$PARENT_AT" "$PARENT_HOST" "$PARENT_MACHINE" "$PARENT_CWD" "$PARENT_LOG")
-        _cjson=$(build_session_json "$APP" "$ID" "" "$HOST" "$MACHINE" "$CWD" "$LOG")
-        _edge="{\"v\":1,\"ts_ms\":${TS_MS},\"rel\":\"${_prel}\",\"parent\":${_pjson},\"child\":${_cjson}}"
+        _lw_prel=${_LW_PARENT_REL:-${_LW_REL:-spawn}}
+        validate_token_chars "$_LW_APP" 32 || exit 1
+        validate_token_chars "$_LW_ID" 128 || exit 1
+        validate_token_chars "$_LW_PARENT_APP" 32 || exit 1
+        validate_token_chars "$_LW_PARENT_ID" 128 || exit 1
+        validate_rel_chars "$_lw_prel" || exit 1
+        _lw_pjson=$(build_session_json "$_LW_PARENT_APP" "$_LW_PARENT_ID" "$_LW_PARENT_AT" "$_LW_PARENT_HOST" "$_LW_PARENT_MACHINE" "$_LW_PARENT_CWD" "$_LW_PARENT_LOG")
+        _lw_cjson=$(build_session_json "$_LW_APP" "$_LW_ID" "" "$_LW_HOST" "$_LW_MACHINE" "$_LW_CWD" "$_LW_LOG")
+        _lw_edge="{\"v\":1,\"ts_ms\":${_LW_TS_MS},\"rel\":\"${_lw_prel}\",\"parent\":${_lw_pjson},\"child\":${_lw_cjson}}"
         find_declared_id
         choose_notify_dir 1
-        write_edge_record "$_edge" "$NOTIFY_DIR" "$LEDGER_PATH" "$PID_VAL" "$TS_MS" || {
+        write_edge_record "$_lw_edge" "$_LW_NOTIFY_DIR" "$_LW_LEDGER_PATH" "$_LW_PID_VAL" "$_LW_TS_MS" || {
             printf 'lineage-wrap: could not record the parent link\n' >&2
             exit 1
         }
@@ -491,46 +558,60 @@ case "$CMD" in
     exec)
         [ $# -gt 0 ] || { printf 'lineage-wrap exec: missing command after --\n' >&2; exit 2; }
         resolve_lineage_from_env
-        _saved_tok=${OSC7602_TOKEN:-}
-        _saved_notify=$NOTIFY_DIR
+        _lw_saved_tok=${OSC7602_TOKEN:-}
+        _lw_saved_notify=$_LW_NOTIFY_DIR
 
-        _body=$(build_set_body)
+        _lw_body=$(build_set_body)
         # From here on, a failure to report lineage must never stop the command or change
         # its exit code (SPEC.md 11.1).
-        (OSC7602_TOKEN=$_saved_tok emit_osc_body "$_body" "$PID_VAL" "$TIME_VAL" "$OUT_PATH") 2>/dev/null || :
+        (OSC7602_TOKEN=$_lw_saved_tok emit_osc_body "$_lw_body" "$_LW_PID_VAL" "$_LW_TIME_VAL" "$_LW_OUT_PATH") 2>/dev/null || :
 
-        if [ -n "$PARENT_APP" ] && [ -n "$PARENT_ID" ]; then
-            _prel=${PARENT_REL:-spawn}
-            _pjson=$(build_session_json "$PARENT_APP" "$PARENT_ID" "$PARENT_AT" "$PARENT_HOST" "$PARENT_MACHINE" "$PARENT_CWD" "$PARENT_LOG")
-            _cjson=$(build_session_json "$APP" "$ID" "" "$HOST" "$MACHINE" "$CWD" "$LOG")
-            _edge="{\"v\":1,\"ts_ms\":${TS_MS},\"rel\":\"${_prel}\",\"parent\":${_pjson},\"child\":${_cjson}}"
-            write_edge_record "$_edge" "$_saved_notify" "$LEDGER_PATH" "$PID_VAL" "$TS_MS" ||
+        if [ -n "$_LW_PARENT_APP" ] && [ -n "$_LW_PARENT_ID" ]; then
+            _lw_prel=${_LW_PARENT_REL:-spawn}
+            _lw_pjson=$(build_session_json "$_LW_PARENT_APP" "$_LW_PARENT_ID" "$_LW_PARENT_AT" "$_LW_PARENT_HOST" "$_LW_PARENT_MACHINE" "$_LW_PARENT_CWD" "$_LW_PARENT_LOG")
+            _lw_cjson=$(build_session_json "$_LW_APP" "$_LW_ID" "" "$_LW_HOST" "$_LW_MACHINE" "$_LW_CWD" "$_LW_LOG")
+            _lw_edge="{\"v\":1,\"ts_ms\":${_LW_TS_MS},\"rel\":\"${_lw_prel}\",\"parent\":${_lw_pjson},\"child\":${_lw_cjson}}"
+            write_edge_record "$_lw_edge" "$_lw_saved_notify" "$_LW_LEDGER_PATH" "$_LW_PID_VAL" "$_LW_TS_MS" ||
                 printf 'lineage-wrap: could not record the parent link; running the command anyway\n' >&2
         fi
 
         # Scrub inherited lineage, other agents' session variables, and OSC7602_TOKEN.
         scrub_lineage_env
-        export PROGRAM_LINEAGE_APP="$APP"
-        export PROGRAM_LINEAGE_ID="$ID"
-        [ -n "$HOST" ]    && export PROGRAM_LINEAGE_HOST="$HOST"
-        [ -n "$MACHINE" ] && export PROGRAM_LINEAGE_MACHINE="$MACHINE"
-        [ -n "$CWD" ]     && export PROGRAM_LINEAGE_CWD="$CWD"
-        [ -n "$LOG" ]     && export PROGRAM_LINEAGE_LOG="$LOG"
-        [ -n "$AT" ]      && export PROGRAM_LINEAGE_AT="$AT"
-        [ -n "$ANCESTORS" ] && export PROGRAM_LINEAGE_ANCESTORS="$ANCESTORS"
+        export PROGRAM_LINEAGE_APP="$_LW_APP"
+        export PROGRAM_LINEAGE_ID="$_LW_ID"
+        [ -n "$_LW_HOST" ]    && export PROGRAM_LINEAGE_HOST="$_LW_HOST"
+        [ -n "$_LW_MACHINE" ] && export PROGRAM_LINEAGE_MACHINE="$_LW_MACHINE"
+        [ -n "$_LW_CWD" ]     && export PROGRAM_LINEAGE_CWD="$_LW_CWD"
+        [ -n "$_LW_LOG" ]     && export PROGRAM_LINEAGE_LOG="$_LW_LOG"
+        [ -n "$_LW_AT" ]      && export PROGRAM_LINEAGE_AT="$_LW_AT"
+        [ -n "$_LW_ANCESTORS" ] && export PROGRAM_LINEAGE_ANCESTORS="$_LW_ANCESTORS"
 
+        # Ctrl-C also reaches this script. Let the command decide what it does, then report the
+        # end of the session. An empty trap would make the command ignore Ctrl-C.
+        _lw_interrupted=0
+        trap '_lw_interrupted=1' INT
         set +e
-        "$@"
-        _rc=$?
+        (
+            PATH=$_LW_CALLER_PATH
+            eval "$_lw_restore"
+            exec "$@"
+        )
+        _lw_rc=$?
         set -e
 
-        _end_time=$(date +%s)
-        [ "$_end_time" -ge "$TIME_VAL" ] || _end_time=$TIME_VAL
-        (OSC7602_TOKEN=$_saved_tok emit_osc_body "op=clear" "$PID_VAL" "$_end_time" "$OUT_PATH") 2>/dev/null || :
-        exit "$_rc"
+        _lw_end_time=$(date +%s) || _lw_end_time=$_LW_TIME_VAL
+        [ "$_lw_end_time" -ge "$_LW_TIME_VAL" ] || _lw_end_time=$_LW_TIME_VAL
+        (OSC7602_TOKEN=$_lw_saved_tok emit_osc_body "op=clear" "$_LW_PID_VAL" "$_lw_end_time" "$_LW_OUT_PATH") 2>/dev/null || :
+        if [ "$_lw_interrupted" -eq 1 ] && [ "$_lw_rc" -eq 130 ]; then
+            # Ctrl-C stopped the command, or the command says so with 130, which a shell cannot
+            # tell apart. End by the same signal, so that a calling loop stops too.
+            trap - INT
+            kill -INT "$$"
+        fi
+        exit "$_lw_rc"
         ;;
     *)
-        printf 'lineage-wrap: unknown subcommand: %s\n' "$CMD" >&2
+        printf 'lineage-wrap: unknown subcommand: %s\n' "$_LW_CMD" >&2
         exit 2
         ;;
 esac

@@ -344,16 +344,16 @@ pub fn append_ledger_edge(path: &Path, edge: &LineageEdge) -> Result<(), EdgeErr
 }
 
 /// Reads all valid [`LineageEdge`] lines from an `edges.jsonl` ledger file,
-/// skipping blank or corrupted lines.
+/// skipping blank or corrupted lines, including lines that are not UTF-8.
 pub fn read_ledger_edges(path: &Path) -> io::Result<Vec<LineageEdge>> {
     let file = fs::File::open(path)?;
     let reader = BufReader::new(file);
     let mut edges = Vec::new();
-    for line in reader.lines() {
-        let line = line?;
-        if line.trim().is_empty() {
+    for line in reader.split(b'\n') {
+        // serde_json does not check the encoding of values it ignores.
+        let Ok(line) = String::from_utf8(line?) else {
             continue;
-        }
+        };
         if let Ok(edge) = serde_json::from_str::<LineageEdge>(&line)
             && edge.validate().is_ok()
         {
